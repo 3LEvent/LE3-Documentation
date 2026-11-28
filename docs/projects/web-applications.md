@@ -5,9 +5,8 @@ sidebar_position: 1
 # Applications Web - Stack commune
 
 Les trois applications web du 3LEvent (`LE3-Web-Main`, `LE3-Web-Live`, `LE3-Web-Panel`) partagent
-la même stack, les mêmes conventions et la même chaîne de build. Cette page décrit **ce qui leur
-est commun** ; les pages [Core Web](./web-core), [Live Web](./web-live) et
-[Staff Panel](./staff-panel) décrivent leurs spécificités.
+la même stack, les mêmes conventions et la même chaîne de build. Leurs spécificités sont dans
+[Core Web](./web-core), [Live Web](./web-live) et [Staff Panel](./staff-panel).
 
 ---
 
@@ -16,13 +15,13 @@ est commun** ; les pages [Core Web](./web-core), [Live Web](./web-live) et
 | Composant | Choix | Version |
 | :--- | :--- | :--- |
 | Runtime | Node.js | `>=20` (Docker : `node:22-slim`) |
-| Langage | TypeScript strict, **ESM natif** (`"type": "module"`) | `5.9.x` |
+| Langage | TypeScript strict, **ESM natif** (`"type": "module"`) | `6.0.x` |
 | Serveur | Express | `5.x` |
 | Base de données | MongoDB / Mongoose | `9.x` |
 | Sessions & bus | Redis (client `redis` 6.x + `connect-redis`) | - |
 | Sécurité HTTP | `helmet`, `cors` | - |
 | Journalisation HTTP | `morgan` | - |
-| Tests | Vitest | contrat du bus + tests unitaires (au 2026-09-15 : 29 Main, 29 Live, 49 Panel) |
+| Tests | Vitest | `5.x` : contrat du bus + tests unitaires |
 | Lint | ESLint | `10.x` |
 | Frontend | HTML + TypeScript compilé, **aucun framework** | - |
 | CSS | Tailwind CSS via `@tailwindcss/cli` | `4.x` |
@@ -39,7 +38,7 @@ discutée avant d'être implémentée : elle change la chaîne de build des troi
 
 | Application | Ajouts |
 | :--- | :--- |
-| `LE3-Web-Main` | `bcryptjs`, `jsonwebtoken`, `multer` |
+| `LE3-Web-Main` | `bcryptjs`, `jsonwebtoken` |
 | `LE3-Web-Live` | aucune (le client Twitch utilise `fetch` natif) |
 | `LE3-Web-Panel` | `mysql2` (base du plugin), `js-yaml` (`achievements.yml`), `ws` |
 
@@ -87,8 +86,8 @@ plusieurs étapes dépendent de l'ordre.
 4. Résolution du chemin `public/` (essaie `dist/public`, `public`, `../public`).
 5. Sécurité réseau : `helmet` (CSP explicite, HSTS 1 an), `cors` (origines en liste blanche),
    `morgan`, parseurs de corps.
-6. Session Redis + hydratation `req.user`.
-7. Bus d'événements + démarrage des consumers.
+6. Bus d'événements + démarrage des consumers.
+7. Session Redis + hydratation `req.user`.
 8. Routes de pages / garde de maintenance / `express.static`.
 9. Montage des routeurs `/api/*`.
 10. Gestionnaire d'erreurs global (JSON sous `/api/`, HTML sinon).
@@ -99,11 +98,8 @@ Sur le panel, les routes de pages privées sont déclarées **avant** `express.s
 ordre exposerait les fichiers HTML privés aux visiteurs non authentifiés.
 :::
 
-:::caution[Le Live n'implémente pas d'arrêt propre]
-Le Core et le Panel ferment explicitement le bus, le client Redis de session et le pool MySQL sur
-`SIGINT` / `SIGTERM`. Le Live n'a pas de gestionnaire équivalent : ses connexions Redis sont
-fermées par le runtime à la sortie du processus.
-:::
+Sur `SIGINT` / `SIGTERM`, les trois serveurs ferment le serveur HTTP, le bus et le client Redis
+de session ; le panel arrête en plus la surveillance Pterodactyl et ferme le pool MySQL.
 
 ---
 
@@ -125,7 +121,9 @@ Identiques dans les trois dépôts :
 | `npm run lint` | `eslint backend` |
 | `npm test` · `npm run test:watch` | Suite Vitest |
 
-Le panel ajoute `npm run docker:up`, `docker:down` et `seed:dev` pour son environnement local.
+Le panel ajoute `npm run docker:up`, `docker:down` et `seed:dev` pour son environnement local, et
+`seed:links` (liens de ressources du staff). Son `copy-assets` copie aussi les `.yml`
+(`backend/config/achievements.yml`).
 
 ---
 
@@ -139,18 +137,20 @@ Le panel ajoute `npm run docker:up`, `docker:down` et `seed:dev` pour son enviro
 * HSTS : `maxAge: 31536000`, `includeSubDomains`, `preload`.
 * CORS en liste blanche : `3levent.fr` / `live.3levent.fr` pour les sites publics,
   `LE3_PANEL_ALLOWED_ORIGIN` pour le panel.
-* Limites de corps calibrées par usage : `10mb` sur le Core (téléversements), `5mb` sur le Panel,
-  `10kb` sur le Live (qui ne reçoit que des votes).
+* Limites de corps calibrées par usage : `10mb` sur le Core, `5mb` sur le Panel, `10kb` sur le
+  Live (qui ne reçoit que des votes).
 
 ---
 
 ## 6. Conteneurisation
 
-Le `Dockerfile` est identique dans les trois dépôts : `node:22-slim`, installation des dépendances
-d'abord (cache de couches), puis copie du projet.
+Le `Dockerfile` est identique dans les trois dépôts : `node:22-slim`, installation du CLI
+Infisical (les secrets sont injectés dans l'environnement du processus au lancement, jamais écrits
+sur disque), installation des dépendances d'abord (cache de couches), puis copie du projet.
 
 ```dockerfile
 FROM node:22-slim
+RUN apt-get update && ... && apt-get install -y --no-install-recommends infisical ...
 WORKDIR /app
 COPY package*.json ./
 RUN npm install
