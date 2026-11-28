@@ -4,8 +4,8 @@ sidebar_position: 2
 
 # Core Web - `LE3-Web-Main`
 
-Le site public du 3LEvent : forum, portail d'inscription, profils joueurs, back-office, et
-**passerelle unique du plugin Minecraft** vers le reste de l'écosystème.
+Le site public du 3LEvent : forum, portail d'inscription, profils joueurs, back-office, dossier
+de presse, et **passerelle HTTP du plugin Minecraft** vers le reste de l'écosystème.
 
 | | |
 | :--- | :--- |
@@ -28,7 +28,9 @@ Stack, arborescence et scripts : voir [Applications Web](./web-applications).
 4. **Back-office `/admin`** : statistiques, architecture du forum, gestion des membres, audit,
    gestion du tournoi.
 5. **Passerelle plugin** : `/api/plugin/*`, seul point de contact HTTP du serveur Minecraft.
-6. **Journal du bus** : persiste chaque événement de `le3:eventbus` dans `eventlogs`.
+6. **Journal du bus** : persiste chaque événement de `le3:eventbus` dans `eventlogs`, sauf
+   `server.metrics.heartbeat`, avec une rétention de 30 jours.
+7. **Dossier de presse** : page `/presskit` et archive des visuels construite à la demande.
 
 ---
 
@@ -40,11 +42,12 @@ Stack, arborescence et scripts : voir [Applications Web](./web-applications).
 | `/signup` | `signup.html` | - |
 | `/forum` | `forum.html` | - |
 | `/forum/threads/:id` | `thread.html` | - |
-| `/forum/create` | `create-thread.html` | session requise |
+| `/forum/create` | `create-thread.html` | session requise, sinon redirection vers `/login` |
 | `/search` | `search.html` | - |
+| `/presskit` | `presskit.html` | - |
 | `/profile` | `profile.html` | - |
 | `/login` | `login.html` | redirige vers `/profile` si déjà connecté |
-| `/admin` | `admin.html` | rôle `STAFF` ou `ADMIN` |
+| `/admin` | `admin.html` | rôle `STAFF` ou `ADMIN`, sinon redirection vers `/login` |
 
 ### Redirections courtes
 
@@ -96,7 +99,15 @@ Modération : `PATCH /threads/:id/lock` et `DELETE /comments/:id` (`STAFF`, `ADM
 
 ### `/api/users`
 
-`GET /me` (via `protect`), `POST /register`, `POST /login`, `GET /:id`, `DELETE /:id`.
+`GET /me` (via `protect`), `GET /:id`, `DELETE /:id` (via `protect`). `POST /register` et
+`POST /login` ne sont montées que si `LE3_LOCAL_AUTH_ENABLED=true`, derrière une limitation de
+débit : voir [Authentification et sessions](../architecture/authentication).
+
+### `/api/press` - dossier de presse
+
+Deux routes publiques en lecture seule : `GET /kit` (textes, chiffres, visuels, règles et liens,
+définis dans `services/press-kit.ts`) et `GET /assets.zip` (archive des visuels, construite à
+chaque demande par `services/zip.ts`, sans cache serveur).
 
 ### `/api/admin`
 
@@ -144,27 +155,36 @@ base, elle est créée à la volée dans la réponse.
 ## 5. Mode maintenance
 
 `createMaintenanceGuard(redisClient, 'le3:maintenance:main')` est monté juste après la session. Le
-drapeau est écrit par le CMS du [Staff Panel](./staff-panel) ; le Core ne fait que le lire. Aucun
-appel HTTP entre les deux services.
+drapeau est écrit par le CMS du [Staff Panel](./staff-panel) ou par `/site maintenance` du bot
+d'administration ; le Core ne fait que le lire. Aucun appel HTTP entre ces services.
+
+## 6. Limitation de débit
+
+`middleware/rate-limit.ts` compte les tentatives dans Redis (`le3:ratelimit:<nom>:<sujet>`) et
+répond `429` au-delà du seuil : création d'OTP (5 par membre et par 10 minutes), et routes locales
+d'inscription et de connexion quand elles sont activées.
 
 ---
 
-## 6. Variables d'environnement
+## 7. Variables d'environnement
 
 | Variable | Rôle |
 | :--- | :--- |
 | `PORT`, `NODE_ENV` | Serveur (défaut `3000`) |
-| `LE3_MONGO_URI` | MongoDB - **obligatoire**, `throw` si absente |
-| `REDIS_URL` | Sessions + bus (défaut `redis://le3-redis:6379`) |
+| `LE3_MONGO_URI` | MongoDB - **obligatoire** |
+| `REDIS_URL` | Sessions, bus, limitation de débit - **obligatoire**, sans valeur par défaut |
 | `LE3_SESSION_SECRET` | Secret de session - **obligatoire**, doit être identique au Live |
-| `LE3_COOKIE_DOMAIN` | Domaine du cookie (défaut `.3levent.fr`) |
+| `LE3_COOKIE_DOMAIN` | Domaine du cookie (`.3levent.fr`) - **obligatoire en production** |
 | `LE3_JWT_SECRET` | Vérification des JWT dans `protect` |
 | `LE3_PLUGIN_SECRET` | Secret partagé avec le plugin (`api.secret` du `config.yml`) |
-| `LE3_MS_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Microsoft |
-| `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Discord |
+| `LE3_MS_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Microsoft - **obligatoires** |
+| `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Discord - **obligatoires** |
 | `LE3_DISCORD_BOT_TOKEN`, `LE3_DISCORD_GUILD_ID` | Attribution de rôles Discord |
 | `DISCORD_ROLE_INSCRIT_ID`, `DISCORD_TEAM_ROLES_IDS` | Identifiants de rôles Discord (liste séparée par des virgules) |
-| `LE3_TWITCH_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Twitch |
+| `LE3_TWITCH_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Twitch - **obligatoires** |
+| `LE3_LOCAL_AUTH_ENABLED` | `true` monte les routes locales d'inscription et de connexion |
+
+Une variable obligatoire absente fait échouer le démarrage (`requireEnv`).
 
 Modèle complet et commenté : [`.env.example`](https://github.com/3LEvent/LE3-Web-Main/blob/main/.env.example).
 
