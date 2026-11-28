@@ -106,7 +106,8 @@ Routes publiques en lecture seule de la régie du cast. La première renvoie le 
 overlays (`services/overlay-catalog.ts`) et les scènes conseillées ; la seconde télécharge une
 collection de scènes OBS prête à importer, dont les URL portent l'origine de l'instance (lue dans
 `x-forwarded-host` derrière le proxy). Un overlay ne se règle que par les paramètres de son URL :
-la régie n'écrit rien et ne demande aucune session.
+la régie n'écrit rien et ne demande aucune session. La collection compte cinq scènes : Attente, Direct, Entre deux jeux, Pause,
+Podium.
 
 ---
 

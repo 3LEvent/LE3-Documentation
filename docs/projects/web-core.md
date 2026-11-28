@@ -161,12 +161,21 @@ d'administration ; le Core ne fait que le lire. Aucun appel HTTP entre ces servi
 ## 6. Limitation de débit
 
 `middleware/rate-limit.ts` compte les tentatives dans Redis (`le3:ratelimit:<nom>:<sujet>`) et
-répond `429` au-delà du seuil : création d'OTP (5 par membre et par 10 minutes), et routes locales
-d'inscription et de connexion quand elles sont activées.
+répond `429` au-delà du seuil. Quatre limiteurs : `otp` (5 codes par membre et par 10 minutes),
+et, quand les routes locales sont activées, `register` (5 par heure et par IP), `login-ip` (20 par
+15 minutes) et `login-account` (10 par 15 minutes et par pseudo).
+
+## 7. Écritures venant d'ailleurs
+
+La base du site n'est pas écrite que par Main. `LE3-Discord-Bot` y écrit de façon ciblée :
+`verifications.used_at` (OTP consommé), `signups.status`, `ign` et `uuid` à la vérification, et
+`teams.invite_code`. Ses modèles sont des copies conformes de ceux du site et n'ajoutent jamais de
+champ : toute modification de schéma sur `users`, `teams`, `signups` ou `verifications` se répercute
+dans le bot.
 
 ---
 
-## 7. Variables d'environnement
+## 8. Variables d'environnement
 
 | Variable | Rôle |
 | :--- | :--- |
