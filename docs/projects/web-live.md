@@ -4,8 +4,8 @@ sidebar_position: 3
 
 # Live Web - `LE3-Web-Live`
 
-Le dashboard temps réel destiné aux spectateurs : classement des équipes, statut des streams
-Twitch et pronostics.
+Le front temps réel destiné aux spectateurs et au cast : classement des équipes, phase de
+l'événement, derniers résultats, statut des streams Twitch, pronostics, overlays et régie.
 
 | | |
 | :--- | :--- |
@@ -13,7 +13,7 @@ Twitch et pronostics.
 | **Paquet npm** | `le3-live-server` |
 | **Port** | `3001` |
 | **Domaine** | `live.3levent.fr` |
-| **Base** | MongoDB dédiée (`LE3_MONGO_URI`) |
+| **Base** | MongoDB du site (`LE3_MONGO_URI`) : collections `live*` et `predictions` à lui, `users`, `teams`, `signups` en lecture |
 
 Stack, arborescence et scripts : voir [Applications Web](./web-applications).
 
@@ -21,10 +21,10 @@ Stack, arborescence et scripts : voir [Applications Web](./web-applications).
 
 ## 1. Principe : un read-model, pas une API cliente
 
-Le Live **n'appelle jamais** l'API du Core et **n'ouvre jamais** la base MySQL du plugin. Il
-s'abonne au bus `le3:eventbus` et projette les événements qu'il comprend dans sa propre base
-MongoDB (`live-event-consumer.ts`). Le classement est ensuite servi depuis cette projection
-locale.
+Le Live **n'appelle jamais** l'API du Core et **n'ouvre jamais** la base MySQL des plugins. Il
+s'abonne au bus `le3:eventbus` et projette les événements qu'il comprend dans ses collections
+`live*` (`live-event-consumer.ts`). Le classement et le statut de partie sont servis depuis cette
+projection, croisée avec les équipes et inscriptions du site.
 
 ```text
 plugin ──publish──► le3:eventbus ──► live-event-consumer ──► MongoDB Live
@@ -32,8 +32,7 @@ Core   ──publish──►                                                │
                                             GET /api/live/leaderboard
 ```
 
-Avantage : le Live reste disponible et cohérent même si le Core est indisponible ou si le serveur
-Minecraft redémarre.
+Le Live reste ainsi disponible même si le Core est arrêté ou si le serveur Minecraft redémarre.
 
 ### Événements consommés
 
@@ -43,23 +42,23 @@ Minecraft redémarre.
 | `plugin.team.points.updated` | `{ slotKey, points }` | mise à jour des points |
 | `plugin.achievement.granted` | `{ uuid, achievementKey?, slotKey? }` | `$inc` sur `liveplayerachievementstates` |
 | `plugin.settings.updated` | `{ key, value }` | upsert de `livesettingstates` (ex. `hide_scores`) |
+| `event.phase.changed` | `{ from, to, edition, actor, revision }` | upsert de `liveeventstates` (`key: 'current'`), ignoré si `revision` est plus ancien |
+| `minigame.match.completed` | `{ matchId, gameId, edition, ranking, awards }` | upsert de `livematchresults` par `match_id` |
+| `event.boss.defeated` | `{ bossId, teams, damage, day }` | insertion dans `livebossdefeats` |
 
 Tout autre type est **ignoré volontairement** (`default: break`), ce qui permet d'ajouter des
 producteurs sans toucher à ce fichier.
 
-Les `slotKey` sont normalisés en minuscules, les UUID en minuscules sans tirets.
+Les `slotKey` sont normalisés en minuscules, les UUID en minuscules sans tirets. Une erreur de
+projection est journalisée et n'interrompt pas l'abonnement.
 
 ### Événement publié
 
 Le Live publie `EventTypes.PREDICTION_CREATED` (`live.prediction.created`) à chaque vote
 enregistré, avec le payload `{ userId, username, teamId, teamName }`.
 
-:::note[Aucun consommateur aujourd'hui]
-Le type est déclaré dans les quatre copies du contrat pour qu'un service futur puisse s'y abonner
-sans modification du producteur. Il était publié en chaîne littérale suffixée `.v1` jusqu'à la
-révision de contrat `2026-08-02.2`, ce qui violait les deux règles de nommage de la page
-[Protocoles de communication](../architecture/communication-protocol).
-:::
+Aucun service ne le consomme : il est déclaré dans le contrat pour qu'un consommateur puisse s'y
+abonner sans toucher au producteur.
 
 ---
 
@@ -67,29 +66,28 @@ révision de contrat `2026-08-02.2`, ce qui violait les deux règles de nommage 
 
 ### `GET /api/live/leaderboard`
 
-Fusionne les profils et les noms d'équipe issus de MongoDB avec le read-model événementiel.
-**Mise en cache Redis 5 secondes** (`EX: 5`) pour absorber les pics de trafic pendant l'événement.
+Fusionne les équipes et inscriptions approuvées du site (jointure par nom normalisé, une seule
+requête groupée) avec le read-model événementiel. **Mise en cache Redis 5 secondes** dans la clé
+`leaderboard_live_data`, partagée par toutes les instances.
 
 ### `GET /api/live/game-status`
 
-Renvoie l'épreuve en cours, sa description, ses modalités, son image, le nom de l'épreuve suivante
-et un compte à rebours en secondes.
-
-L'épreuve active et le compte à rebours sont dérivés du calendrier publié, plus d'aucune
-constante du code.
+Renvoie l'épreuve en cours du calendrier (nom, description, modalités, image), le nom de la
+suivante et un compte à rebours en secondes, plus la phase projetée (`phase`, `phase_since`), le
+dernier match (`last_match`) et le dernier boss vaincu (`last_boss`). Le statut vaut
+`IN_PROGRESS` quand la phase est `MINIGAME` ou `VOTE` ; sans phase connue, quand une épreuve du
+calendrier est en cours.
 
 ### `GET /api/live/schedule`
 
 Renvoie le programme complet, chaque épreuve portant un statut `PAST`, `LIVE` ou `UPCOMING`
-calculé au moment de la requête. C'est cette route qui alimente la section calendrier de la page.
+calculé au moment de la requête. La page publique n'affiche plus de section calendrier ; la route
+reste servie.
 
 :::info[Le calendrier est édité depuis le panel]
-Il était auparavant codé en dur dans une constante `GAME_SCHEDULE` de `live-controller.ts` :
-changer le planning demandait une modification du code et un redéploiement.
-
-Le panel possède désormais le calendrier dans sa propre base et le publie dans la clé Redis
-partagée `le3:calendar:live`. Live la lit à travers `services/calendar-service.ts`, avec un
-cache de cinq secondes, le même mécanisme que le garde de maintenance.
+Le panel possède le calendrier dans sa propre base et le publie dans la clé Redis partagée
+`le3:calendar:live`. Live la lit à travers `services/calendar-service.ts`, avec un cache de cinq
+secondes.
 
 **Aucune donnée de repli.** Si Redis est injoignable ou la clé absente, le site affiche un
 programme vide. Un planning de secours masquerait une publication ratée, c'est-à-dire
@@ -102,9 +100,28 @@ Pronostic du spectateur sur l'équipe gagnante, protégé par `protect` (session
 La logique valide l'équipe demandée, refuse un second vote, persiste dans `predictions`, déclenche
 un **webhook Discord** (`DISCORD_PREDICTION_WEBHOOK_URL`) puis publie l'événement sur le bus.
 
+### `GET /api/cast/overlays` · `GET /api/cast/obs-scenes.json`
+
+Routes publiques en lecture seule de la régie du cast. La première renvoie le catalogue des
+overlays (`services/overlay-catalog.ts`) et les scènes conseillées ; la seconde télécharge une
+collection de scènes OBS prête à importer, dont les URL portent l'origine de l'instance (lue dans
+`x-forwarded-host` derrière le proxy). Un overlay ne se règle que par les paramètres de son URL :
+la régie n'écrit rien et ne demande aucune session.
+
 ---
 
-## 3. Intégration Twitch
+## 3. Régie et overlays du cast
+
+`/cast` sert `cast.html`, la régie : elle liste les overlays, construit leurs URL et propose le
+fichier de scènes OBS. Les overlays sont des pages statiques `public/overlay/<clé>.html` (base
+commune `_base.css`, logique dans `public/js/overlay-kit.ts`), chacune dessinée à une taille fixe :
+`top-bar`, `leaderboard`, `players`, `phase`, `countdown`, `game-card`, `last-match`, `boss`,
+`team-focus`, `lower-third`, `ticker`, `standby`, `break`, `podium`. Le catalogue est la seule
+liste : en ajouter un se fait dans `overlay-catalog.ts`.
+
+---
+
+## 4. Intégration Twitch
 
 `TwitchService.start()` est lancé au démarrage, juste après la connexion MongoDB. C'est un worker
 de fond qui :
@@ -119,34 +136,35 @@ instances.
 
 ---
 
-## 4. Routage frontend
+## 5. Routage frontend
 
-Le Live est servi en **SPA-like** : toute requête ne commençant pas par `/api` renvoie
-`index.html`.
+`/cast` est servi nommément ; les overlays, demandés avec leur extension, passent par
+`express.static`. Toute autre requête ne commençant pas par `/api` renvoie `index.html`.
 
 ```ts
 app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(PUBLIC_PATH, 'index.html')));
 ```
 
-Le frontend tient en trois fichiers : `live-api.ts` (appels réseau), `live-ui.ts` (rendu) et
-`utils.ts`.
+Le frontend tient en quatre fichiers : `live-api.ts` (appels réseau), `live-ui.ts` (rendu),
+`overlay-kit.ts` (overlays) et `utils.ts`.
 
 ---
 
-## 5. Session partagée avec le Core
+## 6. Session partagée avec le Core
 
 Même cookie `3levent.sid`, même préfixe `le3:sess:`, même TTL de 7 jours, domaine
 `.3levent.fr`. Le middleware `protect` du Live est **purement basé sur la session** : il n'accepte
 pas de JWT, contrairement à son homonyme du Core.
 
 :::danger[Démarrage fail-fast]
-Le Live **refuse de démarrer** si `LE3_SESSION_SECRET` ou `LE3_MONGO_URI` manque : il n'existe
-aucun secret de repli. Le Core applique la même règle depuis le 2026-08-01.
+Le Live **refuse de démarrer** si `LE3_SESSION_SECRET`, `LE3_MONGO_URI` ou `REDIS_URL` manque,
+ou `LE3_COOKIE_DOMAIN` en production : il n'existe aucune valeur de repli. Le Core applique la
+même règle.
 :::
 
 ---
 
-## 6. Thème sombre
+## 7. Thème sombre
 
 Le Live est la seule application au thème sombre. Ses tokens propres, définis dans
 `public/src/input.css`, s'ajoutent à la palette de marque :
@@ -164,15 +182,15 @@ sociales réelles des plateformes, là où le Core les a fusionnées. Voir
 
 ---
 
-## 7. Variables d'environnement
+## 8. Variables d'environnement
 
 | Variable | Rôle |
 | :--- | :--- |
 | `PORT`, `NODE_ENV` | Serveur (défaut `3001`) |
-| `LE3_MONGO_URI` | MongoDB - **obligatoire**, `throw` si absente |
-| `REDIS_URL` | Sessions, bus, cache du classement |
+| `LE3_MONGO_URI` | MongoDB - **obligatoire** |
+| `REDIS_URL` | Sessions, bus, cache du classement, calendrier - **obligatoire** |
 | `LE3_SESSION_SECRET` | **Identique au Core** - obligatoire |
-| `LE3_COOKIE_DOMAIN` | Domaine du cookie (défaut `.3levent.fr`) |
+| `LE3_COOKIE_DOMAIN` | Domaine du cookie (`.3levent.fr`) - **obligatoire en production** |
 | `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | API Helix |
 | `DISCORD_PREDICTION_WEBHOOK_URL` | Notification des pronostics |
 
