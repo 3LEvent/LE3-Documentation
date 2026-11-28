@@ -4,60 +4,62 @@ sidebar_position: 1
 
 # Introduction au Développement 3LEvent
 
-Bienvenue sur la documentation technique officielle du **3LEvent**. Ce portail centralise les
-standards, l'architecture réelle et les procédures d'exploitation de l'écosystème.
-
-Cette documentation décrit **ce qui est déployé**, pas une cible idéale. Chaque affirmation
-technique de ce portail est vérifiable dans le code des dépôts référencés ci-dessous.
+Documentation technique de l'écosystème **3LEvent** : standards, architecture et procédures
+d'exploitation. Elle décrit **ce qui est déployé** ; chaque affirmation se vérifie dans le code des
+dépôts cités.
 
 ---
 
 ## 1. Les services de l'écosystème
 
-L'écosystème est composé d'unités déployables indépendantes. Elles se coordonnent par un bus
-d'événements Redis, un cache Redis partagé et un appel HTTP authentifié.
+Des unités déployables indépendantes, coordonnées par un bus d'événements Redis, un cache Redis
+partagé et un appel HTTP authentifié.
 
 | Service | Dépôt | Rôle | Port | Domaine |
 | :--- | :--- | :--- | :--- | :--- |
-| **Core Web** | `LE3-Web-Main` | Site public : forum, inscriptions, profils, back-office | `3000` | `3levent.fr` |
-| **Live Web** | `LE3-Web-Live` | Dashboard temps réel : classement, Twitch, pronostics | `3001` | `live.3levent.fr` |
-| **Staff Panel** | `LE3-Web-Panel` | Monitoring, gestion in-game, éditeur BDD, IAM | `3200` | `panel.3levent.fr` |
-| **Plugin Core** | `LE3-Plugin-Core` | Plugin Paper : équipes, succès, progression | - | serveur Minecraft |
+| **Core Web** | `LE3-Web-Main` | Site public : forum, inscriptions, profils, back-office, dossier de presse | `3000` | `3levent.fr` |
+| **Live Web** | `LE3-Web-Live` | Front temps réel : classement, Twitch, pronostics, overlays et régie du cast | `3001` | `live.3levent.fr` |
+| **Staff Panel** | `LE3-Web-Panel` | Monitoring, succès, mini-jeux, éditeur BDD, IAM, CMS, calendrier | `3200` | `panel.3levent.fr` |
+| **Plugin Core** | `LE3-Plugin-Core` | Plugin Paper : équipes, succès, points, bus et cache Redis | - | serveurs Minecraft |
+| **Plugin Event** | `LE3-Plugin-Event` | Phase, édition, annuaire des serveurs, transfert, accès, bibliothèque `le3-kit` | - | serveurs Minecraft |
+| **Plugin Minigames** | `LE3-Plugin-Minigames` | Vote, matchs, manches, barème, un module par jeu | - | serveur des mini-jeux |
+| **Plugin Exploration** | `LE3-Plugin-Exploration` | Jeu du serveur principal : cérémonies, épreuves, boss | - | serveur principal |
 | **Discord Bot** | `LE3-Discord-Bot` | Vérification OTP, équipes, tickets, salons vocaux privés | - | Discord |
 | **Discord Admin** | `LE3-Discord-Admin` | Alertes d'infrastructure, exploitation, accès du staff | - | Discord |
 
-Trois dépôts complètent l'organisation sans porter de service déployé :
+Cinq dépôts complètent l'organisation sans porter de service :
 
 | Dépôt | Rôle |
 | :--- | :--- |
+| `LE3-Editions` | Contenu de chaque édition (`v6/`), lu par les plugins, aucun code |
 | `LE3-Shared-Workflows` | Moteurs CI/CD réutilisables (`java-engine.yml`, `node-engine.yml`) |
 | `LE3-Documentation` | Ce portail, publié sur `doc.3levent.fr` |
-| `.github` | Standard d'organisation : `CONTRIBUTING.md`, CODEOWNERS, modèles d'issue et de PR |
+| `LE3-Wiki` | Wikis GitBook joueur et staff, synchronisés par Git Sync |
+| `.github` | Standard d'organisation : `CONTRIBUTING.md`, CODEOWNERS, modèles d'issue et de PR, guides `ai/` |
 
-Soit **neuf dépôts au total**. `LE3-Discord-Bot` et `LE3-Discord-Admin` ont été créés le
-2026-08-04 ; les dix dépôts vides ou inutilisés avaient été supprimés le 2026-08-02.
+Soit **quatorze dépôts**.
 
 ---
 
 ## 2. Stack technique réelle
 
-Les applications web partagent strictement la même stack, les mêmes conventions et la même
-structure de dossiers. Un développeur qui connaît l'une connaît les autres.
+Les applications web partagent la même stack, les mêmes conventions et la même structure de
+dossiers.
 
 | Composant | Technologie | Version |
 | :--- | :--- | :--- |
 | **Runtime** | Node.js | `>=20` sur les applications web, `>=22` sur les deux bots ; images Docker en `node:22-slim` |
-| **Langage** | TypeScript strict, ESM natif | `5.9.x` |
+| **Langage** | TypeScript strict, ESM natif | `6.0.x` |
 | **Serveur HTTP** | Express | `5.x` |
 | **Base de données** | MongoDB via Mongoose | `9.x` |
 | **Cache / Sessions / Bus** | Redis (`redis` + `connect-redis`) | `redis:7` |
 | **Frontend** | HTML statique + TypeScript compilé (`tsc`), **aucun framework** | - |
 | **Styles** | Tailwind CSS (CLI, directive `@theme`) | `4.x` |
-| **Tests** | Vitest, JUnit | un test de contrat du bus par dépôt TypeScript, plus des tests unitaires (au 2026-09-15 : 29 Main, 29 Live, 49 Panel, 12 bot joueurs, 34 bot admin) ; 61 tests JUnit sur le plugin |
-| **Plugin Minecraft** | Java + Paper API | Java 25, Paper `26.3.build.263-stable` |
-| **Client Redis du plugin** | Jedis (shadé et relocalisé) | `7.5.3` |
-| **Build plugin** | Maven (shade + fmt-maven-plugin) | - |
-| **Exécution** | Docker | - |
+| **Tests** | Vitest `5.x`, JUnit 5 | un test de contrat du bus dans chaque dépôt TypeScript et dans le plugin Core, plus des tests unitaires ; règles d'architecture ArchUnit dans les trois plugins de l'événement |
+| **Plugins Minecraft** | Java + Paper API | Java 25, Paper `26.3.build.263-stable` |
+| **Client Redis du plugin Core** | Jedis (shadé et relocalisé) | `7.5.3` |
+| **Build des plugins** | Maven (shade + fmt-maven-plugin), multi-modules pour Event et Minigames | - |
+| **Exécution** | Docker pour les services Node, Pelican (Pterodactyl) pour les serveurs Minecraft | - |
 
 ---
 
@@ -128,5 +130,5 @@ Branches `main` (production) et `develop` (intégration), branches de travail `f
 | Travailler sur le site public | [Core Web](./projects/web-core) |
 | Travailler sur le dashboard spectateur | [Live Web](./projects/web-live) |
 | Travailler sur le panel staff | [Staff Panel](./projects/staff-panel) |
-| Travailler sur le plugin | [Plugins Minecraft](./projects/minecraft-plugins) |
+| Travailler sur les plugins | [Plugins Minecraft](./projects/minecraft-plugins), [Mini-jeux](./projects/minecraft-minigames), [Exploration](./projects/minecraft-exploration) |
 | Comprendre les données | [Schéma des données](./architecture/database-schema) |
