@@ -23,10 +23,10 @@ définition, une classe de manche et un fichier YAML.
 | :--- | :--- |
 | `minigames-rules` | Java pur : barème, normalisation, classement, positions de départ, décompte du vote, simulation |
 | `minigames-api` | Ce que voit un auteur de jeu : `GameDefinition`, `RoundLogic`, `RoundContext`, `GameSpec`, `ArenaBuilder` |
-| `minigames-toolkit` | Briques partagées entre jeux : disque à couches, rondes, outils de neige, chronomètre |
+| `minigames-toolkit` | Briques partagées entre jeux : disque à couches, rondes, outils de neige, chronomètre, habillage des cartes (`ArenaDecor`), village symétrique (`Settlement`, `Stamps`) |
 | `minigames-testkit` | Manche simulée, horloge virtuelle, joueurs fictifs : tester un jeu sans serveur |
 | `minigames-engine` | Vote, match, manches, arènes, spectateurs, kits, placeholders, persistance, reprise, crédit |
-| `games/<jeu>` | Un module Maven par jeu, découvert par `ServiceLoader` |
+| `games/<jeu>` | Un module Maven par jeu, découvert par `ServiceLoader` ; `games/_template` est un jeu minimal à copier, jamais sélectionnable |
 | `minigames-plugin` | Assemble le tout en `LE3MinigamesPlugin.jar` et porte les tests d'architecture |
 
 La frontière entre un jeu et le moteur est garantie par le compilateur : un module de jeu ne
@@ -49,7 +49,7 @@ sequenceDiagram
     alt majorité de présents
         P->>M: phase MINIJEU, transfert natif
         J->>M: reconnexion
-        M->>M: lobby, puis manche 1
+        M->>M: salle d'attente, puis manche 1
         M->>M: manches suivantes, intermission de 3 min
         M->>M: résultats, crédit des points, phase OUVERT
         M->>P: retour des joueurs à leur dernière position
@@ -61,8 +61,13 @@ sequenceDiagram
 1. **Vote** : le staff lance un jeu de la sélection de l'édition. Chaque joueur d'une équipe
    répond présent ou absent. Un absent est spectateur pour tout le jeu et ne pénalise pas son
    équipe au-delà de l'effectif réduit.
-2. **Lobby** : la manche 1 démarre dès que tout le monde est connecté, ou après 90 secondes.
-   L'arène de la manche est construite pendant ce temps.
+2. **Salle d'attente** : une plateforme flottante dans le monde `le3_minigames_lobby` accueille
+   les joueurs avant la première manche, entre deux manches, après la dernière et à l'annulation
+   (aucun dégât, aucune construction, une chute ramène sur la plateforme, une carte présente le
+   jeu). Si le pack de ressources de l'édition est configuré (section `intro` de `config.yml`),
+   des diapositives plein écran du jeu y défilent. La manche 1 démarre dès que tout le monde est
+   connecté, ou après 90 secondes ; l'arène est construite pendant ce temps. Le staff peut y
+   demander un échauffement (`/mg warmup`) : la manche suivante ne compte pas.
 3. **Manche** : compte à rebours de 10 secondes, puis la durée du jeu, une escalade éventuelle à
    horaire fixe, et une mort subite si le jeu la demande. Une bossbar affiche le temps restant.
 4. **Intermission** : 3 minutes entre deux manches, l'arène de la suivante se construit pendant
@@ -95,47 +100,59 @@ Les règles qui suivent valent pour tous les jeux, et le moteur les applique, pa
 
 | Commande | Serveur | Effet |
 | :--- | :--- | :--- |
-| `/mg launch <jeu>` | principal | Synchronise les équipes et ouvre le vote |
+| `/mg launch <jeu> [--confirm]` | principal | Synchronise les équipes et ouvre le vote |
 | `/vote present\|absent` | principal | Vote d'un joueur |
 | `/mg vote force\|cancel` | principal | Termine ou annule le vote |
 | `/mg start` | mini-jeux | Démarre la manche sans attendre |
 | `/mg pause`, `/mg resume` | mini-jeux | Suspend et reprend les chronomètres |
 | `/mg next-round` | mini-jeux | Termine la manche en cours |
+| `/mg warmup` | mini-jeux | Depuis la salle d'attente, avant la manche 1 : la prochaine manche est un échauffement non compté |
+| `/mg test <jeu> [variante]` | mini-jeux | Joue une manche de test, sans écriture ni crédit |
+| `/mg symmetry <rayon> [minY] [maxY]` | mini-jeux | Depuis le centre d'une carte construite : compare les huit symétries du carré et liste les écarts |
 | `/mg forfeit <équipe>` | mini-jeux | Abandon d'une équipe |
 | `/mg ranking <équipes…>` | mini-jeux | Classement saisi à la main (jeu `manual`) |
 | `/mg recover` | mini-jeux | Reprend un match après un redémarrage |
 | `/mg cancel` | mini-jeux | Annule le match, sans crédit |
 | `/mg adjust <équipe> <points> <raison>` | mini-jeux | Correction journalisée |
 | `/mg validate` | les deux | Vérifie les fichiers de l'édition et liste les erreurs |
+| `/mg reload` | les deux | Relit les réglages |
 | `/mg status` | les deux | État du moteur, du match et du vote |
+
+Permissions : `le3minigames.vote` (tous), `le3minigames.launch` (lancement et contrôle du vote),
+`le3minigames.admin` (contrôle du match, reprise, tests), `le3minigames.admin.correct`
+(`/mg adjust`, qui touche le classement général), toutes `op` sauf la première.
+
+Les manches de test et d'échauffement ne publient rien sur le bus et ne créditent rien.
 
 ---
 
 ## 5. Les jeux livrés
 
-| Jeu | État |
-| :--- | :--- |
-| `manual` | Le staff saisit le classement. Sert de secours pour un jeu qui ne serait pas prêt |
-| `spleef` | Trois manches sur un disque de neige à couches : pelle, boules de neige, sol fissuré |
-| `balls_of_steel` | On mine des sphères de minerai réparties en anneaux, on rapporte le butin sur la plateforme de son équipe. La trêve tient cinq minutes, le cœur de la carte s'ouvre plus tard. Un kill ne rapporte rien, le butin transporté tombe au sol |
-| `territory` | On peint le sol en marchant et en tirant. La manche est notée sur la moyenne de la surface possédée, mesurée toutes les trente secondes, et non sur la surface finale |
-| `pack` | Chaque équipe chasse une équipe et est chassée par une autre, tout le long de la manche. Les coups portés hors de sa paire ne font rien |
-| `core` | Chaque équipe défend un noyau dans sa base et attaque ceux de deux adversaires, atteints par des portails. Les bases sont des copies : les portails décident qui affronte qui, pas la géographie |
-| `rings` | Vol en élytres à travers des anneaux enfilés le long d'un tracé. Trois modes : contre-la-montre, chasse aux anneaux, relais aérien |
-| `workshop` | Chaque équipe reproduit un modèle sur sa parcelle, avec une palette comptée. La note est la part des positions correctes, orientation comprise |
-| `hunger_games` | Survie sur une carte construite, plan de loot fixe, bordure qui se referme. Un kill ne rapporte rien : ce qui compte est de rester debout |
-| `seekers` | Une équipe traque, les sept autres se cachent déguisées en blocs. Huit manches courtes, pour que chaque équipe traque une fois |
+Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 
-Les neuf jeux du roster sont livrés, `manual` restant derrière eux. Quatre d'entre eux attendent du
-contenu qui n'est pas du code : `hunger_games` et `seekers` veulent des cartes construites à la
-main, `workshop` veut ses modèles. Une manche dont la carte ou le modèle manque n'a pas d'arène, et
-le jeu le dit avec le nom qu'il a cherché. La sélection jouable d'une édition vit dans
+| Jeu | Nom affiché | Principe |
+| :--- | :--- | :--- |
+| `manual` | - | Le staff saisit le classement. Sert de secours pour un jeu qui ne serait pas prêt |
+| `spleef` | Frost Fall | Trois manches sur un disque de neige à couches : pelle, boules de neige, sol fissuré |
+| `balls_of_steel` | Balls Of Steel | On mine des sphères de minerai réparties en anneaux, on rapporte le butin sur la plateforme de son équipe. La trêve tient cinq minutes, le cœur de la carte s'ouvre plus tard. Un kill ne rapporte rien, le butin transporté tombe au sol |
+| `territory` | Color Clash | On peint le sol en marchant et en tirant. La manche est notée sur la moyenne de la surface possédée, mesurée toutes les trente secondes, et non sur la surface finale |
+| `pack` | Food Chain | Chaque équipe chasse une équipe et est chassée par une autre, tout le long de la manche. Les coups portés hors de sa paire ne font rien |
+| `core` | Core Breakers | Chaque équipe défend un noyau dans sa base et attaque ceux de deux adversaires, atteints par des portails. Les bases sont des copies : les portails décident qui affronte qui, pas la géographie |
+| `rings` | Wing Rush | Vol en élytres à travers des anneaux enfilés le long d'un tracé. Trois modes : contre-la-montre, chasse aux anneaux, relais aérien |
+| `workshop` | Blueprint Rush | Chaque équipe reproduit un modèle sur sa parcelle, avec une palette comptée. La note est la part des positions correctes, orientation comprise |
+| `hunger_games` | Last Island | Survie sur une carte construite ou un village généré, plan de loot fixe, bordure qui se referme. Un kill ne rapporte rien : ce qui compte est de rester debout |
+| `seekers` | Blend In | Une équipe traque, les autres se cachent déguisées en blocs. Jamais plus de manches que d'équipes présentes (`GameSpec.oneRoundPerTeam()`), pour que chaque équipe traque une fois |
+
+Les neuf jeux du roster sont livrés, `manual` restant derrière eux. Quand l'édition ne nomme pas
+de carte construite, `hunger_games` et `seekers` génèrent un village symétrique de maisons vanilla
+(modèles `.schem` dans `LE3-Editions/v6/minigames/models/village/`). `workshop` lit ses modèles
+dans `LE3-Editions/v6/minigames/models/`. Une manche dont la carte ou le modèle manque n'a pas
+d'arène, et le jeu le dit avec le nom qu'il a cherché. La sélection jouable d'une édition vit dans
 `LE3-Editions/<édition>/minigames/selection.yml` : `/mg launch` refuse un jeu absent de cette liste.
 
 ### Ce que ces jeux ont en commun
 
-Trois choix reviennent dans les trois nouveaux jeux, et méritent d'être connus avant d'en écrire un
-quatrième.
+Ces choix reviennent dans tous les jeux, et méritent d'être connus avant d'en écrire un.
 
 - **Aucun jeu ne compense l'effectif lui-même**, sauf Territoire qui le fait sur la mesure parce
   que le pourcentage affiché aux joueurs doit être le score. Partout ailleurs, le jeu renvoie une
@@ -146,6 +163,8 @@ quatrième.
   Balls Of Steel et le mur central de Territoire sont en bedrock, et la timeline le retire. Un
   joueur voit la différence depuis le terrain. Quand c'est tout le terrain qui se referme, c'est la
   bordure de monde vanilla, pour la même raison.
+- **Un même cadre partout** : salle d'attente, sons, mort et couleurs passent par les briques du
+  toolkit, pas par du code propre au jeu.
 - **L'arène se protège seule**, sans WorldGuard : hors des zones que le jeu déclare cassables, on
   ne casse ni ne pose rien. La règle couvre aussi ce qui est une entité et non un bloc : cadres,
   tableaux, coussins (Minecraft 26.3) et tout objet posé comme une entité. Aucun golem ni Wither
@@ -155,15 +174,27 @@ quatrième.
 
 Un jeu qui ne peut pas générer son terrain demande une copie d'un monde construit :
 `ArenaBuilder.template(nom)` pointe un dossier `le3_template_<nom>` posé à côté des mondes du
-serveur, que le serveur ne charge jamais. Le moteur le copie hors du thread principal, joue dans la
-copie, et supprime la copie à la fin de la manche. Le monde d'origine n'est jamais touché.
+serveur, que le serveur ne charge jamais. Le moteur le copie hors du thread principal vers le
+dossier où Paper 26.x range les mondes (`<level>/dimensions/minecraft/le3_arena_<match>_<n>`),
+joue dans la copie, et supprime la copie à la fin de la manche ; les copies orphelines sont
+balayées au démarrage. Le monde d'origine n'est jamais touché.
 
-Deux fichiers ne sont pas copiés, `uid.dat` et `session.lock` : sans cela le serveur croirait que la
-copie et l'original sont le même monde et refuserait de charger le second. Une copie qui échoue ne
-bloque pas la soirée, la manche continue sans arène et la console dit pourquoi.
+Les deux dispositions sont acceptées : un monde sauvegardé avant 26.1 (`level.dat` à côté de
+`region/`), dont seuls les dossiers de chunks sont copiés, ou un dossier de dimension 26.x, copié
+entier. Les fichiers qui identifient un monde (dont `data/paper/metadata.dat`) ne sont jamais
+copiés : Paper refuserait la copie comme doublon. Une copie qui échoue ne bloque pas la soirée, la
+manche continue sans arène et la console dit pourquoi.
 
 Pour préparer une carte : la construire dans un monde normal, arrêter le serveur, renommer son
 dossier en `le3_template_<nom>`, et le retirer de la liste des mondes chargés.
+
+### Placeholders (`le3mg`)
+
+Expansion PlaceholderAPI `le3mg`, faite pour TAB : communs (`game_name`, `variant`, `phase`,
+`next`, `next_in`), classement en direct de la manche (`live_<n>_name`, `live_<n>_score`,
+`live_<n>_color`, fourni par `RoundLogic.liveScores`), équipe du joueur (`team_*`), et données
+propres à chaque jeu (`g_<clé>`, fournies par `RoundLogic.placeholders`). Aucune sidebar n'est
+dessinée par le plugin.
 
 ---
 
@@ -177,7 +208,9 @@ dossier en `le3_template_<nom>`, et le retirer de la liste des mondes chargés.
 4. Écrire `src/main/resources/games/<jeu>/game.yml` avec les valeurs par défaut, en n'utilisant
    que des clés de plateforme, jamais un nom de `Material`.
 5. Ajouter au moins un test de mesure avec le testkit.
-6. Ajouter le jeu à la sélection de l'édition et lui donner un nom dans son thème.
+6. Tester avec `/mg test <jeu>` sur un serveur de test.
+7. Ajouter le jeu à la sélection de l'édition et lui donner un nom dans son thème. S'il a des
+   diapositives d'intro, l'ajouter **à la fin** de `IntroSlides.GAMES`, jamais en réordonnant.
 
 ---
 
