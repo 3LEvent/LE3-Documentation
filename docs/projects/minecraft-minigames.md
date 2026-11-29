@@ -134,7 +134,7 @@ Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 | :--- | :--- | :--- |
 | `manual` | - | Le staff saisit le classement. Sert de secours pour un jeu qui ne serait pas prêt |
 | `spleef` | Frost Fall | Trois manches sur un disque de neige à couches : pelle, boules de neige, sol fissuré |
-| `balls_of_steel` | Balls Of Steel | On mine des sphères de minerai réparties en anneaux, on rapporte le butin sur la plateforme de son équipe. La trêve tient cinq minutes, le cœur de la carte s'ouvre plus tard. Un kill ne rapporte rien, le butin transporté tombe au sol |
+| `balls_of_steel` | Balls Of Steel | On construit ses ponts jusqu'aux sphères de minerai qui flottent dans le vide, on mine, puis on dépose le butin sur la laine de son équipe, au centre. La trêve tient cinq minutes, le cœur de la carte s'ouvre plus tard. Tuer un joueur, ou le pousser dans le vide, prend ce qu'il portait |
 | `territory` | Color Clash | On peint le sol en marchant et en tirant. La manche est notée sur la moyenne de la surface possédée, mesurée toutes les trente secondes, et non sur la surface finale |
 | `pack` | Food Chain | Chaque équipe chasse une équipe et est chassée par une autre, tout le long de la manche. Les coups portés hors de sa paire ne font rien |
 | `core` | Core Breakers | Chaque équipe défend un noyau dans sa base et attaque ceux de deux adversaires, atteints par des portails. Les bases sont des copies : les portails décident qui affronte qui, pas la géographie |
@@ -154,13 +154,13 @@ d'arène, et le jeu le dit avec le nom qu'il a cherché. La sélection jouable d
 
 Ces choix reviennent dans tous les jeux, et méritent d'être connus avant d'en écrire un.
 
-- **Aucun jeu ne compense l'effectif lui-même**, sauf Territoire qui le fait sur la mesure parce
+- **Aucun jeu ne compense l'effectif lui-même**, sauf Color Clash qui le fait sur la mesure parce
   que le pourcentage affiché aux joueurs doit être le score. Partout ailleurs, le jeu renvoie une
   mesure brute et le moteur applique la politique déclarée dans `GameSpec`.
 - **Une escalade est une entrée de `timeline:`**, jamais un minuteur écrit dans le jeu. Le staff
   peut ainsi l'annoncer et une édition peut la déplacer sans toucher au code.
 - **Ce qui doit être fermé est fermé par de la matière**, pas par une région protégée : le cœur de
-  Balls Of Steel et le mur central de Territoire sont en bedrock, et la timeline le retire. Un
+  Balls Of Steel et le mur central de Color Clash sont en bedrock, et la timeline le retire. Un
   joueur voit la différence depuis le terrain. Quand c'est tout le terrain qui se referme, c'est la
   bordure de monde vanilla, pour la même raison.
 - **Un même cadre partout** : salle d'attente, sons, mort et couleurs passent par les briques du
