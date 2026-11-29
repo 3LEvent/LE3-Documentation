@@ -122,8 +122,7 @@ l'interface.
 
 :::danger[`config.yml` est versionné et embarqué dans chaque JAR publié]
 Les valeurs livrées dans le dépôt sont vides, et **doivent le rester**. Un identifiant commité ici
-se retrouve dans un paquet GitHub, où le supprimer ne le révoque pas. Voir `ROTATION.md`, entrée
-R-10.
+se retrouverait dans un paquet GitHub, où le supprimer ne le révoque pas.
 :::
 
 Le plugin refuse de démarrer si `database.database`, `database.username` ou `database.password`
@@ -159,12 +158,9 @@ Infisical ne transite par GitHub.
 Runbook complet de mise en place et procédure de bascule des conteneurs : documents
 `docs/infisical-setup.md` et `docs/deploy-infisical.md` du workspace.
 
-:::danger[Les clés maîtresses d'Infisical restent à rotationner]
-`ROTATION.md` liste les secrets à révoquer par ordre de criticité. Plusieurs entrées sont encore
-ouvertes, dont les clés maîtresses du coffre lui-même. La bascule des conteneurs sur Infisical a été
-faite le 2026-08-03 **sans** attendre cette rotation, sur décision de Kiyoni : le coffre sert la
-production en chiffrant avec une `ENCRYPTION_KEY` divulguée. R-9 n'est plus un préalable, c'est
-une dette active.
+:::note[Suivi des rotations]
+L'état des rotations de secrets est tenu dans un registre interne, hors de cette documentation
+publique.
 :::
 
 ---
@@ -198,8 +194,8 @@ lisent leurs variables obligatoires par `requireEnv` (`utils/env.ts`).
 
 ### Java
 
-Le plugin lit ses identifiants depuis `config.yml`, fichier **versionné**. C'est précisément ce
-qui a produit l'entrée R-10 de `ROTATION.md`. La valeur livrée dans le dépôt est vide, et
+Le plugin lit ses identifiants depuis `config.yml`, fichier **versionné** et embarqué dans chaque
+JAR publié. La valeur livrée dans le dépôt est vide, et
 `DatabaseManager` lève une `IllegalStateException` si elle le reste au démarrage :
 
 ```java
@@ -254,7 +250,7 @@ refusent de démarrer sans `LE3_SESSION_SECRET`, conformément au principe d'**�
 3. **Auditer** les accès sur la période d'exposition (logs MongoDB, MySQL, Discord, Twitch).
 4. **Nettoyer l'historique** si nécessaire, avec `git filter-repo` ou `bfg-repo-cleaner`, après
    avoir prévenu tous les contributeurs, car cela réécrit les hachages.
-5. **Documenter** l'incident et la date de rotation dans `ROTATION.md`.
+5. **Documenter** l'incident et la date de rotation dans le registre interne des rotations.
 
 ---
 

@@ -61,8 +61,7 @@ comportement attendu opposé au comportement observé ; ce que tu as déjà essa
 
 **À ne jamais fournir** : le contenu d'un fichier `.env`, une URL contenant un jeton, une sortie
 de commande non relue. Une valeur secrète transmise une fois est une valeur à rotationner, même
-dans un outil privé. Notre `ROTATION.md` recense plusieurs entrées dont l'origine est exactement
-cela.
+dans un outil privé.
 
 **À laisser l'agent chercher lui-même** : le contenu des fichiers. Coller trois cents lignes de
 code est presque toujours inutile quand l'agent a accès au dépôt, et cela l'empêche de constater
