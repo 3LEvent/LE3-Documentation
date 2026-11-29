@@ -36,9 +36,9 @@ Reverse proxy  ── app.set('trust proxy', 1)  ← vérifié
                 │
    Réseau interne (non exposé)
    ├── MongoDB   (une base par application)
-   ├── Redis     (hôte `le3-redis` par défaut)
-   ├── MySQL     (base du plugin)
-   └── Pterodactyl → serveur Minecraft
+   ├── Redis
+   ├── MySQL     (base des plugins)
+   └── Pelican (API Pterodactyl) → serveurs Minecraft principal et mini-jeux
 ```
 
 Les noms de conteneurs (`3levent`, `3levent-live`, `3levent-panel`) sont hérités de l'ancien
@@ -49,12 +49,13 @@ Faits vérifiés dans le code :
 
 * Les trois applications déclarent `app.set('trust proxy', 1)` : exactement **un** proxy en amont.
   Une couche supplémentaire fausserait l'IP client et le drapeau `secure` du cookie.
-* Les cookies sont posés sur `.3levent.fr` en production. Le partage de session Core ↔ Live
-  dépend de ce domaine parent commun.
-* CORS est en liste blanche : `['https://3levent.fr', 'https://live.3levent.fr']`.
+* Les cookies sont posés sur `LE3_COOKIE_DOMAIN` (`.3levent.fr`), obligatoire en production. Le
+  partage de session Core ↔ Live dépend de ce domaine parent commun.
+* CORS est en liste blanche : `['https://3levent.fr', 'https://live.3levent.fr']` sur les sites
+  publics, `LE3_PANEL_ALLOWED_ORIGIN` sur le panel (aucune origine croisée sans elle).
 * La CSP du Core autorise `https://static.cloudflareinsights.com` : Cloudflare Web Analytics est
   actif sur le site public.
-* `REDIS_URL` vaut par défaut `redis://le3-redis:6379`, un nom d'hôte de réseau Docker.
+* `REDIS_URL` est obligatoire, sans valeur par défaut : un service sans elle refuse de démarrer.
 
 ---
 
@@ -104,8 +105,11 @@ npm ci
 npm run build          # → dist/backend, dist/public, CSS, assets
 # déployer le contenu de dist/ à la racine du contexte de build
 docker build -t le3-<app>:<version> .
-# en production : ~/docker/deploy.sh (compose + `infisical run`), aucun .env sur le serveur
+# en production : le script de déploiement du serveur (compose + `infisical run`), aucun .env
 ```
+
+En production, ce script tourne par cron toutes les cinq minutes et redéploie ce qui a changé sur
+`main` ; les deux bots Discord suivent le même chemin.
 
 Points d'attention :
 
@@ -113,10 +117,10 @@ Points d'attention :
   L'oublier casse silencieusement les sessions en production.
 * Les conteneurs doivent partager le **même réseau Docker** que Redis : le bus d'événements, le
   cache d'équipes et les drapeaux de maintenance en dépendent.
-* L'arrêt propre est géré par le Core et le Panel (`SIGINT`/`SIGTERM`) : utilisez `docker stop`,
-  jamais `kill -9`, pour laisser les connexions Redis et le pool MySQL se fermer.
+* L'arrêt propre est géré par les trois applications (`SIGINT`/`SIGTERM`) : utilisez
+  `docker stop`, jamais `kill -9`, pour laisser les connexions Redis et le pool MySQL se fermer.
 
-Un workflow `deploy.yml` automatise cette séquence en SSH sur push vers `main`, mais reste inerte
+Un workflow `deploy.yml` appelle ce même script en SSH sur push vers `main`, mais reste inerte
 tant que la variable de dépôt `DEPLOY_ENABLED` ne vaut pas `true`. Voir
 [CI/CD](./github-actions).
 
@@ -132,7 +136,7 @@ Les journaux de démarrage confirment la configuration effective :
 🚀 [3LEVENT] Core Server Active: http://localhost:3000
 📁 Resolved Public Path: /app/public
 ⚙️  Environment: PRODUCTION
-[LE3-REDIS] ✅ Connecté avec succès
+[LE3-REDIS] ✅ Connected successfully
 ```
 
 Sur le panel, une ligne supplémentaire prouve que le Redis est bien partagé avec les sites
@@ -150,17 +154,24 @@ ne soit levée nulle part.
 
 ---
 
-## 4. Déploiement du plugin
+## 4. Déploiement des plugins
 
-1. Récupérer le JAR : artefact `deploy-dev.yml` (dev) ou Release GitHub (production).
+Deux serveurs Paper 26.3 : le principal (`general.instance_id: main`, `role: MAIN`) et celui des
+mini-jeux (`minigames`, `MINIGAMES`). Le Core et Event sont sur les deux, Exploration sur le
+principal, Minigames sur le serveur mini-jeux.
+
+1. Récupérer les jars : release stable du dépôt (ou pré-release roulante de `main`, ou artefact
+   `deploy-dev.yml` du Core en développement), toujours le jar shadé, jamais `original-*.jar`.
 2. Vérifier le checksum SHA-256 fourni avec la release.
-3. Déposer dans `plugins/` du serveur Paper via Pterodactyl.
-4. Vérifier la section `redis` de `plugins/LE3CorePlugin/config.yml` : `redis.uri` doit valoir
-   exactement le `REDIS_URL` des applications web.
+3. Déposer dans `plugins/` de chaque serveur via le panel de gestion des serveurs, avec l'archive
+   de l'édition (release de `LE3-Editions`) décompressée dans `plugins/LE3-Editions/`.
+4. Vérifier `plugins/LE3CorePlugin/config.yml` : `general.instance_id` propre au serveur, et
+   `redis.uri` égal au `REDIS_URL` des applications web. `accepts-transfers=true` dans
+   `server.properties` des deux serveurs.
 5. Redémarrer le serveur.
 
-Le plugin contacte le Core au démarrage : le site doit être joignable, sinon le démarrage est
-retardé jusqu'au timeout de 10 secondes et aucune équipe n'est chargée.
+Le Core contacte le site au démarrage : s'il ne répond pas, le démarrage est retardé jusqu'au
+timeout de 10 secondes et le dernier roster enregistré est chargé.
 
 ---
 
