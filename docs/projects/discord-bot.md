@@ -14,34 +14,39 @@ connexion sortante vers Discord et n'écoute nulle part.
 
 ## 1. Le point structurant : deux bases de données
 
-C'est la particularité de ce service, et elle est délibérée.
-
 | Connexion | Variable | Contenu | Propriétaire |
 | :--- | :--- | :--- | :--- |
 | `bot` | `LE3_BOT_MONGO_URI` | `tickets`, `voicerooms`, `guildsettings` | ce service |
 | `site` | `LE3_MONGO_URI` | `users`, `teams`, `signups`, `verifications` | `LE3-Web-Main` |
 
-**Le démarrage échoue si les deux URI désignent la même base.** Ce n'est pas une précaution de
-style : la version précédente du bot partageait la base du site et y redéfinissait ses schémas
-avec des champs supplémentaires. `avatarUrl` et `discord_avatar` sur les utilisateurs, `max_size`
-et `status` sur les équipes : aucun n'existe dans les schémas du site, et tous ont été écrits sur
-des documents de production avant d'être nettoyés à la main.
+**Le démarrage échoue si les deux URI désignent la même base.** Un bot qui partage la base du
+site finit par y redéfinir ses schémas avec des champs supplémentaires, écrits sur des documents
+de production que le site ne sait pas lire.
 
 Les modèles de `backend/models/site/` sont donc des copies conformes de ceux de `LE3-Web-Main`.
 **Ne jamais y ajouter un champ.** Un ajout côté site commence dans `LE3-Web-Main`.
+
+Le bot écrit dans la base du site de façon ciblée : `verifications.used_at` (code consommé),
+`signups.status`, `ign` et `uuid` à la validation, `teams.invite_code` quand le capitaine
+régénère son code.
 
 ## 2. Commandes
 
 | Commande | Rôle | Permission |
 | :--- | :--- | :--- |
-| `/verify <code>` | Valide le code affiché sur la page d'inscription, approuve l'inscription, attribue le rôle participant et le rôle d'équipe | membres autorisés |
-| `/team info` | Équipe du membre et ses inscrits ; le capitaine y voit le code d'invitation et peut en générer un nouveau | membres |
-| `/team size` | Nombre de joueurs validés par équipe | staff |
+| `/verify <code>` | Valide le code affiché sur la page d'inscription, approuve l'inscription, attribue le rôle participant et le rôle d'équipe | membres portant un rôle connu |
+| `/team info` | Équipe du membre et ses inscrits ; le capitaine y voit le code d'invitation et peut en générer un nouveau | membres portant un rôle connu |
+| `/team size [places]` | Nombre de joueurs validés par équipe ; avec `places`, fixe la taille maximale | staff |
 | `/team roles` | Crée les rôles d'équipe manquants et les aligne sur les inscriptions validées, après confirmation | staff |
 | `/linked [membre]` | Liaisons Discord vers Minecraft ; aussi en clic droit sur un membre, **Fiche 3LEvent** | staff |
-| `/ticket open` | Formulaire de ticket : type de demande, description, preuves | tout le monde |
-| `/ticket …` | Fermeture (auteur ou staff), panneau, ajout, retrait, prise en charge, renommage, transcript | staff |
+| `/ticket open` | Formulaire de ticket : type de demande, description, preuves | membres portant un rôle connu |
+| `/ticket close [raison]` | Fermeture | auteur ou staff |
+| `/ticket panel`, `add`, `remove`, `claim`, `unclaim`, `rename`, `transcript` | Panneau, membres du ticket, prise en charge, renommage, export | staff |
 | `/help` | Commandes du bot et liens utiles | tout le monde |
+
+« Rôle connu » : l'un des cinq rôles déclarés pour la clé (`visitor`, `participant`, `staff`,
+`organizer`, `cofonda`) ; « staff » : les trois derniers. Le bouton **Créer un ticket** du
+panneau, lui, ne vérifie aucun rôle.
 
 Les messages du bot sont en **Components V2** (cartes à couleur d'accent, sections, galeries) et
 toutes les commandes sont limitées au serveur.
@@ -57,8 +62,11 @@ panneau : ouvrir ou fermer, inviter ou retirer des membres, places, nom. Quand l
 le salon passe à un membre encore présent ; vide, il est supprimé. Au démarrage, le bot rattrape
 ce qui s'est passé pendant son absence.
 
-Les permissions sont exprimées dans `config.json` sous forme de clés de rôles, une par usage,
-jamais d'identifiants Discord en dur dans le code.
+Les permissions sont exprimées dans `config.json` (`permissions`), une clé par usage (`verify`,
+`teamInfo`, `teamSize`, `teamRoles`, `linked`, `ticket`, `help`), listant des clés de rôles :
+jamais d'identifiants Discord en dur dans le code. Une clé vide (`help: []`) ouvre la commande à
+tous ; une clé qui ne liste que des rôles inconnus serait ouverte par accident, et le bot la
+signale (`accidentallyOpenKeys`).
 
 ## 3. Ce qui casse en silence
 
@@ -66,10 +74,13 @@ jamais d'identifiants Discord en dur dans le code.
 bot le compare. Changer l'algorithme casserait toutes les vérifications sans lever la moindre
 erreur. Un test verrouille la valeur de référence.
 
-**La taille maximale des équipes** vit dans la base du bot, pas sur les documents `teams`.
-Auparavant elle était écrite dans un champ que le site ne déclarait pas, donc la vérification
-« équipe complète » de `/verify` comparait un nombre à `undefined` et **ne se déclenchait jamais**
-pour une équipe créée depuis le site.
+**La taille maximale des équipes** vit dans la base du bot (`guildsettings.team_max_size`), pas
+sur les documents `teams` : un champ que le site ne déclare pas rendrait la vérification « équipe
+complète » de `/verify` inopérante pour toute équipe créée depuis le site.
+
+**L'ordre de `/verify`** : toutes les vérifications passent avant que le code soit consommé, puis
+l'inscription est approuvée. Un refus (équipe complète, inscription absente) laisse le code
+utilisable.
 
 **Le numéro de ticket** est séquentiel par serveur. La lecture du maximum et l'insertion ne sont
 pas atomiques : c'est l'index unique `(guild_id, number)` qui empêche deux tickets identiques, et
@@ -90,8 +101,8 @@ d'erreur.
 
 ## 5. Exploitation
 
-Le bot tourne en conteneur sur `dockerubuntu`, au même titre que les trois applications web, et
-reçoit ses secrets d'Infisical au démarrage. **Aucun `.env` sur le serveur.**
+Le bot tourne en conteneur sur le serveur Docker de production, au même titre que les trois
+applications web, et reçoit ses secrets d'Infisical au démarrage. **Aucun `.env` sur le serveur.**
 
 Il est déployé par le même script que les autres services, avec une nuance : n'exposant aucun
 port, sa sonde de santé ne peut pas être une requête HTTP. Le script exige à la place que le

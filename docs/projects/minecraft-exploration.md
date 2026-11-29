@@ -12,8 +12,8 @@ de l'édition au plugin d'événement.
 | | |
 | :--- | :--- |
 | **Dépôt** | `LE3-Plugin-Exploration` |
-| **Dépend de** | `LE3-Plugin-Core`, `LE3-Plugin-Event` et **MythicMobs** |
-| **Optionnel** | BeautyQuests, ItemsAdder, Citizens, DecentHolograms |
+| **Dépend de** | `LE3-Plugin-Core`, `LE3-Plugin-Event` et **MythicMobs** ; si l'un des trois est absent ou désactivé, le plugin se désactive avec une ligne qui le nomme |
+| **Optionnel** | BeautyQuests, ItemsAdder, Citizens, DecentHolograms, PlaceholderAPI |
 | **Contenu** | `LE3-Editions`, dossier `v6/exploration/` |
 | **Serveur** | Principal uniquement ; sur le serveur mini-jeux le plugin reste inerte |
 
@@ -26,9 +26,13 @@ de l'édition au plugin d'événement.
 | `loader` | Lit et valide le dossier de l'édition, d'un bloc : rien de à moitié chargé ne tourne |
 | `lifecycle` | Cérémonies d'ouverture, de pause, de reprise et de clôture |
 | `modules` | Une mécanique réutilisable par module, activée par l'édition |
-| `objectives` | Épreuves réutilisables, contrat par item avec BeautyQuests |
-| `bosses` | Seule porte vers MythicMobs, garantie par un test d'architecture |
+| `objectives` | Épreuves réutilisables, contrat par item avec BeautyQuests ; progression dans `objective_progress` |
+| `mobs` | `MobSummoner` : les épreuves et les modules demandent leurs monstres sans savoir qui les fait apparaître |
+| `bosses` | Seule porte vers MythicMobs (règle d'architecture R8, vérifiée par un test) |
 | `tracking` | L'item qui mène aux boss et aux points de repère |
+| `commands` | `/exploration` |
+
+Les drapeaux d'équipe posés par les modules vivent dans `exploration_flags`.
 
 ---
 
@@ -68,8 +72,8 @@ reprend où elle en était après un redémarrage. Deux équipes qui arrivent en
 épreuve à instance unique passent l'une après l'autre, la seconde voyant sa place dans la file. Une
 épreuve terminée donne son item une seule fois par équipe.
 
-Les six types ont un exécutant depuis le 2026-09-16. Un type ajouté à l'énumération sans exécutant
-resterait **refusé au chargement** : une édition qui l'utilise le sait tout de suite plutôt que de
+Les six types ont un exécutant. Un type ajouté à l'énumération sans exécutant serait **refusé au
+chargement** : une édition qui l'utilise le sait tout de suite plutôt que de
 le voir ne rien faire.
 
 Trois de ces épreuves ont une particularité qui se configure :
@@ -102,6 +106,8 @@ MythicMobs décrit la créature, ce plugin décrit l'événement autour.
   l'option `CONTRIBUTORS` crédite toutes les équipes au-dessus d'une part des dégâts.
 * **Rejouable** : un boss peut être vaincu plusieurs fois par chaque équipe, et son succès progresse
   d'un cran à chaque victoire. C'est son butin qui donne envie d'y revenir.
+* **Chaque victoire est publiée** sur le bus en `event.boss.defeated` (`{ bossId, teams, damage,
+  day }`), que le Live affiche.
 * ⚠️ **`Despawn: false` est obligatoire** dans le mob MythicMobs : sinon il disparaît quand son
   chunk se décharge, c'est-à-dire en plein combat. Le plugin le vérifie au démarrage.
 
@@ -131,6 +137,9 @@ sienne si l'équipe en décide une, et elle arrivera comme un module de plus.
 ---
 
 ## 6. Commandes
+
+Permissions : `le3exploration.admin` (contrôle) et `le3exploration.reward` (récompenses, appelées
+par BeautyQuests depuis la console), `op` par défaut.
 
 | Commande | Effet |
 | :--- | :--- |

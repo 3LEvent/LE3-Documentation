@@ -2,10 +2,24 @@
 sidebar_position: 5
 ---
 
-# Plugins Minecraft - `LE3-Plugin-Core`
+# Plugins Minecraft - `LE3-Plugin-Core` et `LE3-Plugin-Event`
 
-Le noyau Java de l'événement. Il gère les équipes (en lecture seule), le système de succès par
-équipe et par joueur, les menus in-game, le chat d'équipe, et la synchronisation avec le site web.
+Quatre plugins Paper tournent pendant l'événement, sur deux serveurs (`main`, le serveur
+principal, et `minigames`) qui partagent la même base MySQL :
+
+| Plugin | Serveurs | Rôle | Page |
+| :--- | :--- | :--- | :--- |
+| `LE3CorePlugin` | les deux | Données : équipes, succès, points, bus et cache Redis, API `LE3Core` | §1 à §16 ci-dessous |
+| `LE3EventPlugin` | les deux | Phase, édition, annuaire des serveurs, transfert, accès, bibliothèque `le3-kit` | [§17](#17-le3-plugin-event) |
+| `LE3MinigamesPlugin` | `minigames` | Vote, matchs, manches, barème | [Mini-jeux](./minecraft-minigames) |
+| `LE3ExplorationPlugin` | `main` | Cérémonies, épreuves, boss | [Exploration](./minecraft-exploration) |
+
+Le contenu d'une édition (barème, jeux, épreuves, messages, thème) vit dans le dépôt
+`LE3-Editions`, déposé sur chaque serveur sous `plugins/LE3-Editions/<édition>/`.
+
+Le Core est le plugin de données : il gère les équipes (en lecture seule), le système de succès
+par équipe et par joueur, les points, les menus in-game, le chat d'équipe, et la synchronisation
+avec le site web. Il ne décide jamais d'une phase et ne déplace aucun joueur.
 
 | | |
 | :--- | :--- |
@@ -25,13 +39,14 @@ Le noyau Java de l'événement. Il gère les équipes (en lecture seule), le sys
 | :--- | :--- | :--- |
 | `paper-api` `26.3.build.263-stable` | `provided` | API serveur |
 | `HikariCP` 7.1.0 | `compile` (shadée) | Pool de connexions SQL |
-| `mysql-connector-j` 26.7.0 | `compile` (shadée) | Pilote MySQL |
+| `mysql-connector-j` 26.10.0 | `compile` (shadée) | Pilote MySQL |
 | `jedis` 7.5.3 | `compile` (shadée) | Client Redis : cache partagé et bus d'événements |
 | `PlaceholderAPI` 2.12.3 | `provided` | Expansion `%le3_*%` |
-| `LuckPerms` 5.5 | `provided` | Groupes, préfixes et permissions d'équipe |
+| `LuckPerms` 5.5 | `provided` | Groupes, préfixes et permissions d'équipe (dépendance **obligatoire**, `depend`) |
 | `VaultAPI` 1.7.1 | `provided` | Économie (récompenses `money`) |
-| `Citizens` 2.0.35 | `provided` | PNJ de dépôt d'objets |
-| `MythicMobs` 5.13.0 | `provided` | Réservé, pas de code appelant à ce jour |
+| `Citizens` 2.0.35-SNAPSHOT | `provided` | PNJ de dépôt d'objets |
+| `MythicMobs` 5.13.0 | `provided` | Reconnaissance des créatures MythicMobs dans `EntityKillListener` |
+| JUnit 6, H2 | `test` | Tests unitaires, dont le test de contrat `EcosystemEventTest` |
 
 Toutes les dépendances embarquées sont **relocalisées** par le `maven-shade-plugin` sous
 `fr.le3event.core.libs.*` (`libs.hikari`, `libs.mysql`, `libs.jedis`, `libs.pool2`) afin d'éviter
@@ -41,8 +56,9 @@ tout conflit de classes avec les autres plugins du serveur. Les signatures
 Le `fmt-maven-plugin` 2.29 (phase `validate`) applique le **Google Java Style** automatiquement à
 chaque build : le formatage n'est pas un sujet de revue de code.
 
-Toutes les intégrations sont en `softdepend` : le plugin démarre et fonctionne sans elles, en
-journalisant un avertissement pour chaque hook absent.
+LuckPerms est en `depend` : sans lui, le serveur refuse de charger le plugin. Vault, Citizens,
+PlaceholderAPI et MythicMobs sont en `softdepend` : le plugin démarre sans eux, en journalisant un
+avertissement pour chaque hook absent.
 
 ---
 
@@ -51,17 +67,22 @@ journalisant un avertissement pour chaque hook absent.
 ```text
 fr.le3event.core
 ├── LE3CorePlugin.java          # Cycle de vie, getters des managers, jour courant, épinglage
+├── api/                        # LE3Core, Teams, Points, Achievements, Bus, Storage, EventSource (§16)
 ├── commands/                   # TeamCommandHandler, AchievementCommandHandler, LE3CoreCommandHandler
-├── data/                       # Achievement, Team (POJO)
+├── data/                       # Achievement, AchievementCatalog, Team, SiteTeam, TeamOverride, RosterComposer
 ├── events/                     # CustomAchievementCompleteEvent, CustomAchievementProgressEvent
 ├── lib/                        # ToastNotification, AdvancementFrame
 ├── listeners/
 │   ├── MenuListener, PlayerListener, PlayerChatListener
 │   └── advancements/           # 50 listeners, un par type de succès
-├── managers/                   # DatabaseManager, TeamManager, AchievementManager, LuckPermsManager
+├── managers/                   # DatabaseManager, TeamManager, AchievementManager, LuckPermsManager,
+│                               # PointAwardRepository, RosterSnapshotRepository, TeamOverrideRepository
 ├── menus/                      # AchievementMenu, NPCMenu
-├── redis/                      # EcosystemEvent, EcosystemEventBus, RedisCache, RedisManager, RedisSettings
-└── utils/                      # EventListenerRegistrar, StyledLogger, ColorTranslator, PlaceholdersAPI
+├── redis/                      # EcosystemEvent, EcosystemEventBus, HandlerRegistry, MetricsPublisher,
+│                               # RedisCache, RedisManager, RedisSettings
+├── service/                    # CoreService, implémentation de l'API
+└── utils/                      # EventListenerRegistrar, StyledLogger, ColorTranslator, PlaceholdersAPI,
+                                # InstanceId, ProgressGate, Throttle
 ```
 
 Ressources : `config.yml`, `achievements.yml`, `data.yml`, `plugin.yml`.
@@ -78,19 +99,28 @@ Ressources : `config.yml`, `achievements.yml`, `data.yml`, `plugin.yml`.
 L'ordre compte : plusieurs étapes dépendent des précédentes.
 
 1. `saveDefaultConfig()`, initialisation de `StyledLogger` et `ToastNotification`.
-2. **Stockage fichier** : crée `achievements.yml` (depuis les ressources) et `data.yml`
-   (`current_day`, `hide_scores`).
-3. **Hooks** : Vault (économie), LuckPerms, puis **base de données**.
-4. **Redis** (optionnel) : pool, cache et bus.
-5. **Managers** : `LuckPermsManager`, `TeamManager`, `AchievementManager`.
-6. **Chargement des succès**, puis **synchronisation des équipes depuis le site**.
-7. Construction des menus, enregistrement des listeners, des commandes et des placeholders,
-   puis démarrage du souscripteur Redis. Purge du cache du menu des succès.
+2. **Identité** : `general.instance_id` validé (minuscules, chiffres, tirets, 32 caractères au
+   plus) ; vide ou invalide, le plugin se désactive.
+3. **Stockage fichier** : crée `achievements.yml` (depuis les ressources) et `data.yml`
+   (`current_day`, `hide_scores`) ; un échec désactive le plugin.
+4. **Hooks** : Vault (économie), puis les trois prérequis, dans cet ordre : LuckPerms, API web
+   (`api.sync_url` et `api.secret` renseignés), **base de données**.
+5. **Redis** (optionnel) : pool, cache et bus ; adoption du masque des scores partagé
+   (`core_settings`).
+6. Lecture de `achievements.enabled`.
+7. **Managers** : `LuckPermsManager`, `TeamManager`, `AchievementManager`, chargement des succès,
+   puis **synchronisation des équipes depuis le site**.
+8. Construction des menus, enregistrement des listeners, des commandes et des placeholders, des
+   handlers du bus, puis démarrage du souscripteur Redis et de la télémétrie. Purge du cache du
+   menu des succès.
+9. **Enregistrement du service `LE3Core`**, en dernier : les autres plugins dépendent du Core et
+   le cherchent après cette ligne.
 
-:::danger[Un échec de base de données arrête `onEnable` immédiatement]
-`initializeDatabase()` renvoie `false`, désactive le plugin, et l'appelant **retourne sur-le-champ**.
-Tout ce qui suit déréférence le `DatabaseManager` : continuer ne ferait que transformer une erreur
-de configuration lisible en cascade de `NullPointerException`.
+:::danger[Un prérequis manquant arrête `onEnable` immédiatement]
+Chaque `initialize*()` obligatoire renvoie `false`, désactive le plugin, et l'appelant **retourne
+sur-le-champ**. Tout ce qui suit déréférence ces objets : continuer ne ferait que transformer une
+erreur de configuration lisible en cascade de `NullPointerException`. Un échec du pool MySQL
+journalise la chaîne des causes et la cible visée.
 :::
 
 :::note[Redis, à l'inverse, n'arrête rien]
@@ -101,13 +131,15 @@ serveur démarre quand même. Le plugin fonctionne sur MySQL seul.
 :::caution[La synchronisation initiale est bloquante]
 `syncTeamsFromSite().join()` bloque le thread principal au démarrage, volontairement : les équipes
 doivent être prêtes avant l'arrivée du premier joueur. Si le site est injoignable, le démarrage
-est retardé jusqu'au timeout de 10 secondes de la requête HTTP, et aucune équipe n'est chargée.
+est retardé jusqu'au timeout de 10 secondes de la requête HTTP, puis le roster de secours est
+chargé (voir §4).
 `/le3core reload`, lui, relance la synchronisation sans bloquer : elle tourne sur le thread
 `LE3Core-TeamSync` du plugin, arrêté proprement à la désactivation.
 :::
 
-À l'arrêt (`onDisable`) : sauvegarde de `data.yml`, arrêt du souscripteur Redis, fermeture du pool
-Redis puis du pool HikariCP.
+À l'arrêt (`onDisable`) : retrait du service `LE3Core`, sauvegarde du jour dans `data.yml`, arrêt
+de la télémétrie et du souscripteur Redis, fermeture du pool Redis, arrêt de la synchronisation,
+puis fermeture du pool HikariCP.
 
 ---
 
@@ -126,9 +158,9 @@ Les huit `slotKey` d'équipe (`red`, `blue`, `orange`, `pink`, `green`, `purple`
 * `permissions` - permissions cosmétiques attribuées aux membres (chapeaux, sacs).
 
 :::warning[Le slot `admin` n'est pas optionnel]
-`plugin-api-controller.ts` côté Core injecte dans ce slot chaque compte `ADMIN`/`STAFF` ayant lié
-un profil Minecraft. Tant qu'il manquait de `config.yml`, la synchronisation écartait tout le
-staff avec un simple avertissement, sans erreur visible. Ajouté le 2026-08-02.
+`plugin-api-controller.ts` côté site injecte dans ce slot chaque compte `ADMIN`/`STAFF` ayant lié
+un profil Minecraft. Sans ce slot dans `config.yml`, la synchronisation écarte tout le staff avec
+un simple avertissement, sans erreur visible.
 :::
 
 À chaque synchronisation, `TeamManager` :
@@ -142,12 +174,13 @@ staff avec un simple avertissement, sans erreur visible. Ajouté le 2026-08-02.
 7. recharge les points depuis MySQL (les points sont **locaux**, jamais écrasés par le site) ;
 8. invalide le cache Redis de chaque équipe et publie un `team.roster.updated` par équipe.
 
-La synchronisation est rejouée sur `/le3core reload`, sur `/le3core sync`, et à la réception d'un
-événement `plugin.teams.snapshot` externe sur le bus (voir §10).
+La synchronisation est rejouée sur `/le3core reload`, sur `/le3core sync` et `/team sync now`, par
+l'API (`Teams.sync()`), et à la réception d'un événement `plugin.teams.snapshot` externe sur le bus
+(voir §10).
 
 ### Affectations manuelles
 
-Le site décide des équipes ; l'affectation manuelle (depuis le 2026-09-15) est le pansement pour
+Le site décide des équipes ; l'affectation manuelle est le pansement pour
 les deux cas où il ne peut pas dire la vérité à temps : un joueur arrivé en cours de route sans
 équipe, et une synchronisation qui se comporte mal. Permission `le3core.team.assign`, console
 autorisée.
@@ -169,7 +202,7 @@ les points ne se fusionnent jamais. Le regroupement de deux équipes incomplète
 site, pas en jeu.
 
 :::note[Roster de secours quand le site ne répond pas]
-Depuis le 2026-09-15, chaque synchronisation réussie est enregistrée dans la table
+Chaque synchronisation réussie est enregistrée dans la table
 `team_roster_snapshot`. Si le site est injoignable au démarrage, le plugin charge ce dernier roster
 au lieu de démarrer sans équipe : erreur dans les logs, `/le3core status` affiche « FALLBACK », et
 chaque membre du staff est prévenu à sa connexion. Les changements faits sur le site pendant la
@@ -203,12 +236,12 @@ achievement_equip_diamond_helmet:
     commands: ["broadcast %player% has completed a challenge!"]
 ```
 
-Un succès **caché** (`hidden: true`, depuis le 2026-09-15) progresse et se complète comme les
+Un succès **caché** (`hidden: true`) progresse et se complète comme les
 autres, mais n'apparaît ni dans les menus, ni dans les totaux (`%le3_total_*%`), ni dans les
 compteurs par joueur ; il ne déclenche ni toast ni `plugin.achievement.granted`. C'est l'étape
 d'une quête : « casser 200 bûches » réutilise `BLOCK_BREAK` sans polluer la liste, et la quête
 récompense l'équipe avec un succès visible. `CustomAchievementCompleteEvent` est bien levé, c'est
-ce que le plugin de quêtes écoute.
+ce que `LE3ExplorationPlugin` écoute pour ses épreuves.
 
 Valeurs par défaut appliquées à la lecture : `material: BARRIER` (et avertissement si le matériau
 est invalide ou de l'air), `type: MANUAL`, `threshold: 1`, `points: 0`, `world: world`, `day: 1`.
@@ -253,6 +286,8 @@ Les succès de ce type restent visibles dans le menu, mais rien ne peut les fair
 Plusieurs listeners acceptent des arguments symboliques en plus des matériaux : `*` (joker),
 `FULL_DIAMOND` / `FULL_NETHERITE` / `FULL_IRON` / `FULL_GOLD` / `FULL_CHAINMAIL` / `FULL_COPPER`
 et les pièces génériques `HELMET`, `CHESTPLATE`, `LEGGINGS`, `BOOTS` pour `ARMOR_EQUIP`.
+`USE` lit les portillons, portes, trappes et plaques de pression dans les *block tags* du
+serveur : toute nouvelle essence (le peuplier de la 26.3) est couverte sans changer le code.
 
 ### Progression, complétion et révocation
 
@@ -279,15 +314,17 @@ Deux mécanismes distincts coupent la progression :
   déclencheur, aucun menu, aucun PNJ ne sont enregistrés, `/achievement` répond que les succès ne
   sont pas disponibles. Les définitions restent chargées (la synchronisation du roster en a
   besoin) et `/achievement give|add|set` restent utilisables par le staff.
-* **Le gel à l'exécution** (`AchievementManager.setProgressEnabled(false)`), actionné par le plugin
-  qui connaît la phase de l'événement : la progression déclenchée par le jeu est **ignorée**, pas
+* **Le gel à l'exécution** (`AchievementManager.setProgressEnabled(false)`, `Achievements` de
+  l'API), actionné par `LE3EventPlugin` selon la phase (actifs en `OPEN` et `VOTE`) : la progression déclenchée par le jeu est **ignorée**, pas
   mise en attente, avec une seule ligne de log par période de gel. `/achievement set` passe outre :
   une correction du staff n'est jamais accidentelle.
 
 ### Accès par jour
 
 Un succès dont le `day` est supérieur au jour courant (`/le3core days`) est masqué et non
-progressable, **sauf** pour un joueur portant `le3core.achievement.accessday.<jour>`.
+progressable, **sauf** pour un joueur portant `le3core.achievement.accessday.<jour>`. Le jour
+courant est exposé aux autres plugins par `LE3Core.currentDay()` : les boss de l'exploration se
+débloquent de la même façon.
 
 ### Ajouter un type de succès
 
@@ -387,15 +424,15 @@ serveur s'applique à l'autre par le bus. Le masque est un seul réglage pour to
 ## 9. Persistance
 
 `DatabaseManager` (HikariCP, pool `LE3Core-Pool`, 10 connexions max, timeout 5 s) crée sept
-tables au démarrage : `teams`, `team_achievements`, `player_achievements`, `core_settings` et,
-depuis le 2026-09-15, `point_awards`, journal des crédits de points hors succès (mini-jeux,
-corrections du staff), garanti sans double crédit par une clé `(award_id, team_id)`,
-`team_roster_snapshot`, dernier roster reçu du site, et `team_overrides`, affectations manuelles et
-leur journal.
+tables au démarrage : `teams`, `team_achievements`, `player_achievements`, `core_settings`,
+`point_awards` (journal des crédits de points hors succès : mini-jeux, corrections du staff,
+garanti sans double crédit par une clé `(award_id, team_id)`), `team_roster_snapshot` (dernier
+roster reçu du site) et `team_overrides` (affectations manuelles et leur journal). Les autres
+plugins créent leurs propres tables par ce même pool.
 Détail : [Schéma des données](../architecture/database-schema).
 
-Si l'une des tables ne peut pas être créée, le plugin **se désactive** au démarrage (depuis le
-2026-09-15) : un plugin sans tables aurait l'air de fonctionner et perdrait chaque score.
+Si l'une des tables ne peut pas être créée, le plugin **se désactive** au démarrage : un plugin
+sans tables aurait l'air de fonctionner et perdrait chaque score.
 
 Deux règles absolues :
 
@@ -406,16 +443,15 @@ Deux règles absolues :
   `getPlayerAchievementCountsForTeam()`) sont documentées comme devant être appelées depuis un
   thread annexe. Aucune n'est appelée depuis le thread principal.
 
-**MySQL est le seul backend.** Le repli SQLite a été retiré le 2026-08-02 : le pilote
-`org.sqlite.JDBC` n'était pas embarqué dans le JAR, donc le repli échouait de toute façon, et un
-plugin qui écrit dans une base que ni le Panel ni les sites ne lisent perd chaque score en ayant
-l'air de fonctionner. Identifiants absents = refus de démarrer, avec un message explicite.
+**MySQL est le seul backend** : un plugin qui écrirait dans une base que ni le Panel ni les sites
+ne lisent perdrait chaque score en ayant l'air de fonctionner. Identifiants absents = refus de
+démarrer, avec un message explicite.
 
 ---
 
 ## 10. Redis : cache partagé et bus d'événements
 
-Ajouté le **2026-08-02**. Les deux usages sont **optionnels** : avec `redis.enabled: false`, ou
+Les deux usages sont **optionnels** : avec `redis.enabled: false`, ou
 pendant une panne Redis, le plugin continue de tourner sur MySQL seul. Seule la vue temps réel du
 Panel et du Live est perdue.
 
@@ -424,7 +460,7 @@ Panel et du Live est perdue.
 ```yaml
 redis:
   enabled: false
-  uri: ""                # redis://:password@le3-redis:6379/0  (rediss:// pour TLS)
+  uri: ""                # redis://:motdepasse@<hôte>:6379/0  (rediss:// pour TLS)
 
   # Utilisés seulement si `uri` est vide.
   host: "127.0.0.1"
@@ -443,13 +479,16 @@ redis:
     ttl_seconds: 300       # 0 = pas d'expiration
   pubsub:
     channel: "le3:eventbus"
+  metrics:
+    enabled: true
+    interval_seconds: 30   # heartbeat server.metrics.heartbeat, 5 s minimum
 ```
 
 `uri` l'emporte quand elle est renseignée, ce qui permet de coller **exactement** la même valeur
 que le `REDIS_URL` des trois applications web. Le schéma `rediss://` force TLS. La forme
 `redis://:motdepasse@hote` (sans nom d'utilisateur) est reconnue comme le `requirepass` habituel.
 
-:::danger[Cette valeur doit être identique sur les quatre services]
+:::danger[Cette valeur doit être identique sur les cinq services]
 Une divergence entre le `redis.uri` du plugin et le `REDIS_URL` des applications web ne produit
 **aucune erreur au démarrage**. Elle se manifeste par un panel vide en temps réel et un classement
 Live figé, des heures plus tard.
@@ -489,9 +528,10 @@ publie un crédit. Le classement du Live reste juste quel que soit le serveur qu
 
 Le plugin **publie** `team.roster.updated`, `plugin.team.points.updated`,
 `plugin.achievement.granted`, `plugin.settings.updated` et `server.metrics.heartbeat`, et
-**souscrit** aux `plugin.team.points.updated` et `plugin.settings.updated` de l'autre serveur du
-plugin ainsi qu'à
-`plugin.teams.snapshot`.
+**souscrit** aux `plugin.team.points.updated`, `team.roster.updated` (affectations manuelles) et
+`plugin.settings.updated` de l'autre serveur du plugin, ainsi qu'à `plugin.teams.snapshot`. Les
+plugins Event, Minigames et Exploration publient leurs propres types par ce bus
+(`LE3Core.bus()`).
 
 :::danger[Piège de rebouclage sur `plugin.teams.snapshot`]
 Le Core publie ce type chaque fois qu'il répond à `GET /api/plugin/sync-teams`, et le plugin est
@@ -559,7 +599,7 @@ préfixe du chat d'équipe disparaissent.
 
 | Commande | Alias | Sous-commandes | Permission de base |
 | :--- | :--- | :--- | :--- |
-| `/team` | `t`, `teams` | `info` (ou `members`), `list` | `le3core.team.use` (défaut : tous) |
+| `/team` | `t`, `teams` | `info` (ou `members`), `list` ; staff : `assign`, `unassign`, `release`, `sync`, `reset-to-site`, `overrides` (§4) | `le3core.team.use` (défaut : tous) |
 | `/achievement` | `ach`, `success`, `advancements` | `open`, `give`, `add`, `set` | `le3core.achievement.use` (défaut : tous) |
 | `/le3core` | `core`, `le3`, `advancementscore`, `acore` | `reload`, `days`, `status`, `sync`, `hidescores` | `le3core.admin.use` (défaut : op) |
 
@@ -579,16 +619,12 @@ Formes complètes :
 /le3core hidescores                             # bascule le mode glitch des scores
 ```
 
-Permissions fines : `le3core.team.info`, `le3core.team.list`, `le3core.achievement.give|add|set|copyid`,
-`le3core.achievement.accessday.<jour>`, `le3core.admin.reload|days|status|sync|hidescores`.
+Permissions fines : `le3core.team.info`, `le3core.team.list`, `le3core.team.assign`,
+`le3core.achievement.give|add|set|copyid`, `le3core.achievement.accessday.<jour>`,
+`le3core.admin.reload|days|status|sync|hidescores`. Toutes sous le préfixe `le3core.` : un nœud
+absent du `plugin.yml` n'aurait aucun effet.
 
-Seule `/team` déclare une complétion de tabulation (`info`, `list`, `members`).
-
-:::info[Préfixe de permission aligné le 2026-08-02]
-Le code vérifiait `advancementscore.copyid` et `advancementscore.accessday.<jour>`, deux nœuds qui
-n'existaient dans aucun `plugin.yml` : les accorder n'avait donc aucun effet. Tout est désormais
-sous le préfixe `le3core.`.
-:::
+Seule `/team` déclare une complétion de tabulation.
 
 :::caution[`/achievement give` refuse un pseudo inconnu]
 Un quatrième argument qui ne correspond à aucun joueur en ligne est traité comme une faute de
@@ -634,10 +670,12 @@ Cinq workflows sont actifs dans le dépôt :
 | `build-verify.yml` | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | Appelle `LE3-Shared-Workflows/java-engine.yml@main` |
 | `deploy-dev.yml` | push `develop`, manuel | JAR de dev en artefact GitHub (rétention 7 jours) |
 | `publish.yml` | push `main`, manuel | `mvn deploy` vers GitHub Packages, puis resynchronise `develop` sur `main` |
-| `release.yml` | tag `v*` | Build de production, checksums SHA-256, Release GitHub |
+| `release.yml` | push `main`, tag `v*`, manuel | Build de production, checksums SHA-256, Release GitHub (pré-release roulante sur `main`, stable sur un tag) |
 | `security.yml` | push/PR `main`/`develop`, cron hebdomadaire, manuel | Semgrep OSS + osv-scanner |
 
-Détail : [GitHub Actions](../infrastructure/github-actions).
+`LE3-Plugin-Event` (comme Minigames et Exploration) a `build-verify.yml`, `publish.yml` (GitHub
+Packages, puis avance rapide de `develop`) et `release.yml`. Détail :
+[GitHub Actions](../infrastructure/github-actions).
 
 ---
 
@@ -657,17 +695,9 @@ Détail : [GitHub Actions](../infrastructure/github-actions).
 
 ---
 
-### Prochaines étapes
-
-* **[Protocoles de communication](../architecture/communication-protocol)**
-* **[Snippets de code](../guidelines/code-snippets)**
-* **[Gestion des secrets](../infrastructure/secrets-management)**
-
----
-
 ## 16. API pour les autres plugins
 
-Depuis le 2026-09-15, le Core expose un service Bukkit `LE3Core` (paquetage
+Le Core expose un service Bukkit `LE3Core` (paquetage
 `fr.le3event.core.api`), enregistré en fin de démarrage et retiré à l'arrêt. C'est le seul contrat
 que les plugins de l'événement (`LE3EventPlugin`, `LE3MinigamesPlugin`, `LE3ExplorationPlugin`)
 peuvent utiliser, avec les constantes de types du bus (`EcosystemEvent.Types`). Tout le reste du
@@ -683,11 +713,104 @@ LE3Core core = registration.getProvider();
 
 | Interface | Ce qu'elle donne |
 | :--- | :--- |
-| `Teams` | Équipe d'un joueur par UUID (utilisable dès le pre-login), statut staff (slot `admin`), membres, nom, points, resynchronisation, origine du roster |
+| `LE3Core` | `apiMajor()`, `instanceId()`, `currentDay()` (jour atteint par le staff, au moins 1), accès aux interfaces ci-dessous |
+| `Teams` | Équipe d'un joueur par UUID (utilisable dès le pre-login), statut staff (slot `admin`), slots, membres, nom, points, resynchronisation, origine du roster |
+| `Points` | `award(...)` : crédit idempotent dans `point_awards`, sous une clé d'attribution (un rejeu ne crédite rien) |
 | `Achievements` | Interrupteur du serveur, gel de la progression, attribution d'un succès à une équipe (idempotente, joueur hors ligne crédité), complétion |
 | `Bus` | Publication sur `le3:eventbus` sous l'identité du serveur, abonnement avec plusieurs handlers par type, disponibilité de Redis |
 | `Storage` | Pool MySQL partagé, exécution hors thread principal, création de table au démarrage |
 | `EventSource` | Source d'un événement reçu, avec `isSiblingPlugin()` pour reconnaître l'autre serveur du plugin |
 
-`API_MAJOR` est incrémenté à chaque changement incompatible : un consommateur construit contre
-une autre version majeure refuse de démarrer au lieu d'échouer plus tard sur une méthode absente.
+`API_MAJOR` (actuellement `1`) est incrémenté à chaque changement incompatible : un consommateur
+construit contre une autre version majeure refuse de démarrer au lieu d'échouer plus tard sur une
+méthode absente. Un Core présent mais désactivé est signalé comme tel par les autres plugins,
+au lieu d'un `NoClassDefFoundError`.
+
+---
+
+## 17. `LE3-Plugin-Event`
+
+Colonne vertébrale de l'événement, sur les deux serveurs. Projet Maven multi-modules :
+
+| Module | Artefact | Rôle |
+| :--- | :--- | :--- |
+| `le3-kit` | `fr.le3event.event:le3-kit` | Bibliothèque partagée : `StyledLogger`, portée `Scope` (tâches et listeners libérés ensemble, pausables), réglages typés `Settings` (avec parseur de durées), messages MiniMessage avec palette `Theme` et petites capitales, `Platform` (clés de contenu ItemsAdder ou vanilla, lues dans `mappings.yml`), `Overlay`, `Zones`, `ItemTags`, registre des dégâts `DamageLedger`, `Tracker` et `Waypoints` |
+| `le3-event-api` | `fr.le3event.event:le3-event-api` | `LE3Event`, `EventPhase`, `Phase`, `ServerRole`, `Editions`, `Network`, `EventPhaseChangeEvent` |
+| `le3-event-plugin` | `LE3EventPlugin-<version>.jar` | Le plugin, qui embarque le kit et l'API sans relocalisation |
+
+Minigames et Exploration reçoivent `le3-kit` et `le3-event-api` en `provided` : une seule copie
+des classes tourne, celle du jar d'Event. Les trois plugins résolvent le Core depuis GitHub
+Packages (`packages: read` en CI, jeton `read:packages` dans `~/.m2/settings.xml` en local).
+Dépendance obligatoire : `LE3CorePlugin` ; optionnelles : PlaceholderAPI, ItemsAdder,
+DecentHolograms, TAB, Multiverse-Core, Essentials.
+
+### Phase
+
+`Phase` : `PREPARATION`, `OPEN`, `VOTE`, `MINIGAME`, `ENDED`. Les succès sont actifs en `OPEN` et
+`VOTE` (gel du Core sinon) ; en `MINIGAME`, les joueurs sont routés vers le serveur `minigames`,
+sinon vers `main`. L'état vit dans `event_state`, partagé par les deux serveurs, avec une
+`revision` en *compare-and-set* : deux transitions concurrentes ne peuvent pas réussir toutes les
+deux. Chaque transition acceptée lève `EventPhaseChangeEvent` et publie `event.phase.changed`.
+Les transitions `VOTE` et `MINIGAME` sont réservées à `LE3MinigamesPlugin`
+(`EventPhase.request`).
+
+### Annuaire, transfert et accès
+
+Chaque serveur publie son adresse publique, son rôle et les éditions présentes sur son disque
+dans `event_servers`, avec un battement (`last_seen`). Un serveur muet depuis plus de
+`liveness_timeout` est considéré comme arrêté : aucun transfert vers lui. Le transfert utilise le
+transfert natif de Minecraft (`accepts-transfers=true` dans `server.properties` des deux
+serveurs), sans proxy. Les joueurs qui doivent partir à un changement de phase attendent dans un
+monde limbo, puis partent par lots de `transfer_batch_per_tick`, dans l'ordre d'arrivée ; si la
+cible est muette, la file est retentée toutes les cinq secondes. `le3event.bypass` n'est jamais
+déplacé.
+
+L'accès au serveur suit un mode, retenu en base par serveur (`event_access_mode`) pour qu'un
+redémarrage ne rouvre ni ne referme les portes : `STAFF_ONLY` (staff et invités), `ROSTER_AND_STAFF`
+(équipes du site), `OPEN` (tout le monde ; serveur mini-jeux et serveur de test). La liste
+`event_access` (invités et exclusions) est commune aux deux serveurs.
+
+### Configuration (`plugins/LE3EventPlugin/config.yml`)
+
+Toutes les clés sont obligatoires ; une valeur absente ou invalide arrête le plugin avec la liste
+complète des erreurs.
+
+| Clé | Valeur |
+| :--- | :--- |
+| `role` | `MAIN` ou `MINIGAMES` |
+| `public_host`, `public_port` | Adresse à laquelle les clients se reconnectent quand ils sont transférés vers **ce** serveur |
+| `access` | Mode d'accès du tout premier démarrage (`STAFF_ONLY` par défaut) ; ensuite `/event access mode` |
+| `transfer_batch_per_tick` | Joueurs transférés par tick (5) |
+| `liveness_timeout` | Délai de vivacité (`15s`) |
+| `edition` | Édition du tout premier démarrage ; ensuite `/event edition` |
+
+Le contenu d'édition est lu dans `plugins/LE3-Editions/<slug>/` sur chaque serveur : `theme.yml`
+(palette et préfixes) et `messages/event.yml` surchargent clé par clé ceux du jar, comme
+`mappings.yml` du serveur surcharge celui du jar.
+
+### Commandes
+
+| Commande | Permission | Effet |
+| :--- | :--- | :--- |
+| `/event open` | `le3event.phase` | `PREPARATION → OPEN`, succès dégelés |
+| `/event close` | `le3event.phase` | `OPEN → ENDED`, succès gelés |
+| `/event status` | `le3event.status` | Phase, édition, révision, instances (vivante ou muette, éditions présentes), joueurs dans le limbo |
+| `/event goto main\|minigames` | `le3event.goto` | Transfère l'émetteur sans tenir compte de la phase |
+| `/event edition <slug>` | `le3event.edition` | Change l'édition active ; refusé si le dossier manque ici ou sur une instance vivante |
+| `/event access allow\|deny <joueur> [raison]`, `remove <joueur>`, `list`, `mode [<mode>]` | `le3event.access` | Invités, exclusions et mode d'accès |
+
+Toutes les permissions sont `op` par défaut.
+
+### Placeholders (`le3event`)
+
+`%le3event_phase%`, `%le3event_phase_label%`, `%le3event_edition%`, `%le3event_role%`,
+`%le3event_other_alive%`, `%le3event_other_silent_seconds%`, `%le3event_limbo_count%`. Valeurs
+brutes, mises en forme par TAB.
+
+---
+
+### Prochaines étapes
+
+* **[Mini-jeux](./minecraft-minigames)** · **[Exploration](./minecraft-exploration)**
+* **[Protocoles de communication](../architecture/communication-protocol)**
+* **[Snippets de code](../guidelines/code-snippets)**

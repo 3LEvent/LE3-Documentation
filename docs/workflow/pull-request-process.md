@@ -5,8 +5,7 @@ sidebar_position: 2
 # Processus de Pull Request
 
 Toute modification du code source, de la configuration ou de la documentation passe par une Pull
-Request. Ce processus garantit la qualité du code, la sécurité de l'infrastructure et le partage
-de connaissances au sein de l'équipe.
+Request.
 
 :::warning[Aucune règle de ce document n'est appliquée par GitHub]
 Le plan Free ne permet pas de protection de branche sur un dépôt privé : ni revue obligatoire, ni
@@ -20,16 +19,18 @@ CI bloquante, ni interdiction de push direct. Tout ce qui suit repose sur la dis
 
 Avant de soumettre une Pull Request, le contributeur valide localement :
 
-1. **Build** : `npm run build` (web, documentation) ou `mvn clean package` (plugin), sans erreur.
-2. **Lint** : `npm run lint`. Pour le plugin, `fmt-maven-plugin` reformate automatiquement au
+1. **Build** : `npm run build` (web, bots, documentation) ou `mvn -B clean verify` (plugins), sans
+   erreur.
+2. **Lint** : `npm run lint`. Pour les plugins, `fmt-maven-plugin` reformate automatiquement au
    build ; commitez le résultat.
-3. **Tests** : `npm test`. Chaque dépôt TypeScript a une suite Vitest (contrat du bus et tests unitaires) ; `mvn verify` pour le plugin.
+3. **Tests** : `npm test`. Chaque dépôt TypeScript a une suite Vitest (contrat du bus et tests
+   unitaires) ; `mvn verify` lance JUnit et, sur les plugins de l'événement, les règles ArchUnit.
 4. **Vérification manuelle** : rejouez le chemin que vous avez modifié et décrivez la procédure
    dans la PR.
 5. **Documentation** : mise à jour si un comportement, une variable d'environnement, un endpoint
    ou un type d'événement a changé.
 6. **Contrat du bus** : si `ecosystem-event.ts` est touché, les **quatre copies TypeScript et la
-   copie Java** sont synchronisées dans la même PR, avec `CONTRACT_REVISION` incrémenté.
+   copie Java** sont synchronisées dans la même série de PR, avec `CONTRACT_REVISION` incrémenté.
 
 Pour la documentation, `npm run build` est indispensable : `onBrokenLinks: 'throw'` fait échouer
 le build sur le moindre lien interne cassé.
@@ -46,8 +47,8 @@ Le titre suit la convention des commits définie dans les [Conventions Git](./gi
 
 ### Description
 
-Le dépôt `.github` de l'organisation fournit un modèle de PR appliqué automatiquement aux dépôts
-privés. À défaut, fournissez :
+Le dépôt `.github` de l'organisation fournit un modèle de PR (`.github/PULL_REQUEST_TEMPLATE.md`)
+appliqué automatiquement aux dépôts privés. À défaut, fournissez :
 
 * **Quoi** : résumé des changements.
 * **Pourquoi** : contexte ou lien vers un ticket.
@@ -91,21 +92,26 @@ Chaque PR nécessite au moins une approbation d'un autre développeur.
 
 ## 5. Fusion
 
-* **Méthode** : **Squash and Merge**. Tous les commits de la PR sont condensés en un seul commit
-  propre.
-* **Nettoyage** : supprimez la branche immédiatement après la fusion.
+* **Méthode** : **Squash and Merge** pour une PR de travail vers `develop` ; **commit de merge**
+  pour une release `develop` → `main`, puis `develop` réalignée par avance rapide. Voir
+  [Conventions Git](./git-conventions).
+* **Nettoyage** : supprimez la branche de travail après la fusion, jamais `develop`.
 
-:::danger[Une PR fusionnée vers `main` détruit `develop` sur le plugin]
-`publish.yml` resynchronise `develop` sur `main` par `git reset --hard` puis `git push --force`.
-Assurez-vous qu'aucun travail non fusionné ne vit sur `develop` avant de fusionner vers `main`.
+:::danger[Une PR fusionnée vers `main` écrase `develop` sur le plugin Core]
+Le `publish.yml` du Core resynchronise `develop` sur `main` par `git reset --hard` puis
+`git push --force`. Assurez-vous qu'aucun travail non fusionné ne vit sur `develop` avant de
+fusionner vers `main`.
 :::
 
 ---
 
 ## 6. Post-fusion
 
-1. Sur `main`, la publication se déclenche : GitHub Packages pour le plugin, `deploy.yml` pour les
-   applications web si `DEPLOY_ENABLED` vaut `true`, GitHub Pages pour la documentation.
+1. Sur `main`, la publication se déclenche : GitHub Packages pour les plugins, GitHub Pages pour
+   la documentation. Les services Node (applications web et bots) sont déployés par un script
+   côté serveur qui suit `main` toutes les cinq minutes ; le `deploy.yml` des applications web
+   reste inerte tant que la variable `DEPLOY_ENABLED` ne vaut pas `true`. Les jars des plugins se
+   déposent sur les serveurs de jeu à la main.
 2. Vérifiez que vos changements sont reflétés sur le site ou le serveur.
 3. En cas de bug critique détecté après fusion, ouvrez une PR de *revert* plutôt qu'un correctif
    dans l'urgence.

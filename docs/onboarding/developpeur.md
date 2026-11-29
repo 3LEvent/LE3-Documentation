@@ -43,7 +43,7 @@ préviendra.
 | :--- | :--- | :--- |
 | Node.js | 22 | Les applications web et les deux bots |
 | Docker | récent | Dépendances locales du panel |
-| Java + Maven | Java 25, Maven 3.9 | Uniquement pour le plugin Minecraft |
+| Java + Maven | Java 25, Maven 3.9 | Uniquement pour les plugins Minecraft ; les plugins de l'événement demandent en plus un jeton GitHub `read:packages` (voir [Configuration de l'environnement](../guidelines/setup)) |
 | Git | récent | |
 
 ## Étape 4 : lancer un projet en local
@@ -104,10 +104,10 @@ en français.
 
 :::warning[Trois pièges qui ne produisent aucune erreur]
 **Le contrat du bus d'événements** existe en cinq copies, quatre en TypeScript et une en Java.
-Si tu en modifies une, tu modifies les cinq dans la même pull request. Une copie oubliée ne
+Si tu en modifies une, tu modifies les cinq dans la même série de pull requests. Une copie oubliée ne
 casse aucun build : les messages sont simplement ignorés par les abonnés.
 
-**Sur le plugin Minecraft, `develop` est écrasée à chaque publication.** Du travail présent
+**Sur le plugin Core, `develop` est écrasée à chaque publication.** Du travail présent
 uniquement sur cette branche est définitivement perdu.
 
 **Ne supprime jamais du code parce qu'il « a l'air inutilisé ».** Vérifie les références dans

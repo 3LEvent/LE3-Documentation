@@ -4,9 +4,8 @@ sidebar_position: 1
 
 # Utilisation de l'IA : outils et périmètre
 
-L'assistance par IA fait partie du flux de travail 3LEvent. Cette section décrit **comment
-l'utiliser sans dégrader la qualité du code ni la sécurité de l'infrastructure**, et ce qu'elle
-n'a pas le droit de décider à ta place.
+Comment utiliser l'IA sur 3LEvent **sans dégrader la qualité du code ni la sécurité de
+l'infrastructure**, et ce qu'elle n'a pas le droit de décider à ta place.
 
 Le principe qui gouverne tout le reste : **l'IA propose, un humain valide, et c'est l'humain qui
 signe la PR.** Un agent qui se trompe le fait vite, à grande échelle, et avec assurance.
@@ -52,10 +51,10 @@ une propriété de l'écosystème qui rend l'erreur coûteuse et silencieuse.
 | :--- | :--- |
 | Commiter sur `main` ou `develop` | Le processus de PR est le seul garde-fou : le plan GitHub Free ne permet aucune protection de branche sur les dépôts privés |
 | Supprimer du code jugé « inutilisé » sans preuve | Une lecture par déstructuration de `process.env` ou une référence dans un autre dépôt n'apparaît pas dans un grep naïf |
-| Modifier le contrat du bus d'événements dans un seul dépôt | `ecosystem-event.ts` existe en quatre copies identiques, plus une copie Java. Les désynchroniser ne produit **aucune erreur** au démarrage |
+| Modifier le contrat du bus d'événements dans un seul dépôt | `ecosystem-event.ts` existe en quatre copies identiques, plus une copie Java : cinq au total. Les désynchroniser ne produit **aucune erreur** au démarrage |
 | Toucher aux secrets, les afficher, les déplacer | Voir la page Gestion des secrets. Une valeur affichée une fois est une valeur à rotationner |
 | Exécuter une suppression en base de production | Sauvegarde préalable et validation humaine, sans exception |
-| Affirmer qu'une branche est fusionnée sans comparer les arbres | Les fusions se font en squash : comparer les intitulés de commits ne prouve rien |
+| Affirmer qu'une branche est fusionnée sans comparer les arbres | Les PR de travail sont fusionnées en squash : comparer les intitulés de commits ne prouve rien |
 
 ## 4. Ce sur quoi l'IA est réellement rentable
 
@@ -83,6 +82,7 @@ un humain.
 | `ai/projet-existant.md` | Intervenir sur un dépôt qui existe déjà |
 | `ai/nouveau-projet.md` | Démarrer un projet conforme aux standards de l'organisation |
 | `ai/bmad.md` | Quand mobiliser BMAD, et quand s'en passer |
+| `ai/CLAUDE.template.md` | Modèle du `CLAUDE.md` d'un nouveau dépôt |
 
 Chaque dépôt porte par ailleurs un `CLAUDE.md` à sa racine, chargé automatiquement par Claude
 Code. Il décrit le dépôt lui-même et renvoie aux guides communs.

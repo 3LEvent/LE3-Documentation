@@ -9,7 +9,7 @@ côté, le staff de l'autre. Ils ne partagent ni base de comptes, ni cookie, ni 
 
 | | Joueurs (Core + Live) | Staff (Panel) |
 | :--- | :--- | :--- |
-| Fournisseur | Microsoft, Discord, Twitch, compte local | **Authentik** (OIDC) |
+| Fournisseur | Microsoft, Discord, Twitch (compte local désactivé par défaut) | **Authentik** (OIDC) |
 | Base de comptes | `users` (MongoDB Core) | `staffusers` (MongoDB Panel) |
 | Cookie | `3levent.sid` sur `.3levent.fr` | `le3panel.sid` |
 | Préfixe Redis | `le3:sess:` | `le3panel:sess:` |
@@ -23,13 +23,15 @@ côté, le staff de l'autre. Ils ne partagent ni base de comptes, ni cookie, ni 
 
 Le Core et le Live utilisent **la même session** : mêmes `secret`, même nom de cookie
 `3levent.sid`, même préfixe Redis `le3:sess:`, cookie posé sur le domaine
-`LE3_COOKIE_DOMAIN` (`.3levent.fr` par défaut). Un joueur connecté sur `3levent.fr` est donc
-authentifié sur `live.3levent.fr` sans redirection.
+`LE3_COOKIE_DOMAIN` (`.3levent.fr`). Un joueur connecté sur `3levent.fr` est donc authentifié sur
+`live.3levent.fr` sans redirection. En production, `LE3_COOKIE_DOMAIN` est obligatoire
+(`requireEnvInProduction`) : sans lui, le service refuse de démarrer.
 
 ```ts
+rolling: true,
 store: new RedisStore({ client: redisClient, prefix: 'le3:sess:', ttl: 60 * 60 * 24 * 7 }),
 cookie: {
-    domain: isProduction ? (process.env.LE3_COOKIE_DOMAIN || '.3levent.fr') : undefined,
+    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
     httpOnly: true,
     secure: isProduction,
     sameSite: 'lax',
@@ -60,18 +62,21 @@ pré-production, sur un domaine parent commun.
 
 | Route | Rôle |
 | :--- | :--- |
-| `GET /api/auth/microsoft/login` · `/callback` | **Connexion principale** : chaîne Microsoft → Xbox Live → XSTS → profil Minecraft. Prouve la possession du compte et fournit `mc_uuid` / `mc_ign`. |
+| `GET /api/auth/microsoft/login` · `/callback` | **Connexion principale** : `id_token` Microsoft vérifié (`verifyMicrosoftIdToken`), puis chaîne Xbox Live → XSTS → profil Minecraft. Prouve la possession du compte et fournit `mc_uuid` / `mc_ign`. |
 | `GET /api/auth/discord/login` · `/callback` | Liaison Discord (session requise) |
 | `GET /api/auth/twitch/login` · `/callback` | Liaison Twitch (session requise) |
 | `DELETE /api/auth/discord/unlink` · `/twitch/unlink` | Déliaison |
-| `GET /api/auth/me` · `/logout` | Session courante, déconnexion |
+| `GET /api/auth/me` · `/logout` | Session courante (session requise), déconnexion |
 
-Le portail d'inscription (`/api/portal`) rejoue ses propres flux Discord et Microsoft, et ajoute un
-mécanisme d'**OTP** (`POST /api/portal/otp/create`) stocké haché dans `verifications`, avec date
-d'expiration et `used_at`.
+Le portail d'inscription (`/api/portal`, session requise) rejoue ses propres flux Discord et
+Microsoft (`/auth/discord/*`, `/auth/microsoft/*`), expose `GET /me` et `POST /signup`, et ajoute un
+mécanisme d'**OTP** (`POST /api/portal/otp/create`, 5 codes par membre et par 10 minutes) stocké
+haché dans `verifications`, avec date d'expiration et `used_at`.
 
-Un couple `POST /api/users/register` / `POST /api/users/login` avec mot de passe `bcryptjs` reste
-disponible : dans `users`, `password` n'est requis que si aucun fournisseur OAuth n'est lié.
+`POST /api/users/register` et `POST /api/users/login` (mot de passe `bcryptjs`) ne sont montées
+que si `LE3_LOCAL_AUTH_ENABLED=true` : aucune page ne les appelle. Elles sont alors limitées
+(inscription 5 par heure et par IP ; connexion 20 par 15 minutes et par IP, 10 par compte), avec
+un `429` au-delà. Dans `users`, `password` n'est requis que si aucun fournisseur OAuth n'est lié.
 
 ### Middleware
 
@@ -127,9 +132,16 @@ compte depuis le profil, jamais à la connexion.
 permission : le membre ne voit que sa page de profil. Un administrateur lui attribue ensuite un
 rôle depuis la page IAM.
 
+Quand `registrations_open` vaut `false` dans `siteconfigs`, un membre inconnu est refusé au lieu
+d'être créé.
+
 L'identité (pseudo, nom affiché, e-mail, groupes) appartient à Authentik et est **resynchronisée à
 chaque connexion** : elle est en lecture seule dans le panel. La déconnexion ferme aussi la session
 Authentik (*RP-initiated logout*).
+
+`requireAuth` relit le compte en base toutes les 30 s (`SESSION_PERMISSIONS_TTL_MS`) : un membre
+rétrogradé ou désactivé perd ses droits en quelques secondes, et un compte supprimé ou
+`DISABLED` voit sa session détruite.
 
 :::warning[Couper un accès ne se fait pas qu'en supprimant le compte]
 Désactiver le membre (statut `DISABLED`) ou lui retirer son rôle suffit à bloquer le panel. Le
@@ -185,10 +197,9 @@ Groupes d'accès (interface admin)  →  Permissions (appliquées par le code)  
 Elles ne sont **pas** exposées dans l'interface : elles sont dérivées des groupes d'accès.
 
 :::info[Chaque permission est appliquée par au moins une route]
-`ACCESS_DOCKER` et `ACCESS_PTERODACTYL` ont été supprimées le 2026-08-02 : le groupe `MONITORING`
-les accordait, mais aucune route ne les vérifiait. Cocher ce groupe promettait donc un contrôle
-d'accès qui n'existait pas. Les outils externes sont désormais filtrés par le champ
-`required_roles` des liens de ressources.
+Aucune permission n'est déclarée sans route qui la vérifie : un groupe qui accorderait une
+permission inerte promettrait un contrôle d'accès inexistant. Les outils externes sont filtrés par
+le champ `required_roles` des liens de ressources.
 :::
 
 ### Groupes d'accès (`ACCESS_GROUP_CATALOGUE`)
@@ -215,6 +226,16 @@ router.get('/tables', requireAuth, requirePermission('MANAGE_DATABASE'), listTab
 
 `requirePermission` accorde l'accès si le membre possède **au moins une** des permissions
 demandées, ou `SUPER_ADMIN`. Un `403` renvoie explicitement la liste des permissions attendues.
+
+### Hiérarchie IAM
+
+`MANAGE_IAM` ne suffit pas à tout faire (`services/iam-hierarchy.ts`) :
+
+1. **Priorité** : on n'agit que sur un membre ou un rôle de priorité strictement inférieure à la
+   sienne. À égalité, rien : deux administrateurs ne se révoquent pas, personne ne modifie son
+   propre rôle.
+2. **Pas d'amplification** : on n'accorde pas un groupe d'accès qu'on ne détient pas soi-même.
+   Sans cette règle, créer un rôle bas portant `SUPER_ADMIN` contournerait la priorité.
 
 ### Défense en profondeur
 

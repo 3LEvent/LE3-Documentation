@@ -4,10 +4,9 @@ sidebar_position: 2
 
 # Schéma des Données
 
-L'écosystème **3LEvent** ne possède pas une base unique, mais **six espaces de stockage** aux
-responsabilités séparées : quatre bases MongoDB (celle du site, partagée par Main et Live ; celle
-du panel ; celle du bot joueurs ; celle du bot d'administration), une base MySQL appartenant au
-plugin Minecraft, et Redis.
+L'écosystème **3LEvent** compte **six espaces de stockage** : quatre bases MongoDB (celle du
+site, partagée par Main et Live ; celle du panel ; celle du bot joueurs ; celle du bot
+d'administration), une base MySQL commune aux quatre plugins Minecraft, et Redis.
 
 ---
 
@@ -19,12 +18,12 @@ plugin Minecraft, et Redis.
 | **MongoDB Panel** | `LE3-Web-Panel` | Staff, rôles, logs, métriques, config, calendrier, audit | `LE3-Discord-Admin` : lecture de `staffusers` et `panelroles`, écriture de `siteconfigs` |
 | **MongoDB bot** (`3levent-bot`) | `LE3-Discord-Bot` | Tickets, salons vocaux, réglages de guilde | aucun |
 | **MongoDB admin** | `LE3-Discord-Admin` | Journal d'audit, état des alertes | aucun |
-| **MySQL** | `LE3-Plugin-Core` | Points et progression des succès | Panel (éditeur audité) |
+| **MySQL** | `LE3-Plugin-Core` (pool), tables créées par chaque plugin | Équipes, points, succès, phase, matchs, épreuves | Panel (éditeur audité, page mini-jeux en lecture) |
 | **Redis** | partagé | Sessions, bus d'événements, drapeaux, cache d'équipes | tous |
 
 :::warning[Deux bases sont partagées]
-La base MySQL est ouverte par le plugin (propriétaire, qui crée les tables) et par le panel
-(éditeur en liste blanche). La base MongoDB du site est ouverte par Main (propriétaire des
+La base MySQL est ouverte par le pool du plugin Core, que les trois autres plugins empruntent par
+l'API `LE3Core`, et par le panel (éditeur en liste blanche, lecture des matchs). La base MongoDB du site est ouverte par Main (propriétaire des
 schémas), par Live, qui y déclare des copies de `User`, `Team` et `Signup` plus ses propres
 collections, et par les deux bots, dont les modèles sont des copies conformes qui n'ajoutent jamais
 un champ. Toute modification de schéma sur `users`, `teams` ou `signups` concerne donc quatre
@@ -39,7 +38,8 @@ dépôts.
 
 * Les noms de collections sont ceux que **Mongoose dérive automatiquement** du nom de modèle
   (minuscules + pluriel) : `User` → `users`, `PanelRole` → `panelroles`, `EventLog` → `eventlogs`.
-  Aucun modèle ne force `collection:`.
+  Aucun modèle des trois applications web ne force `collection:` ; les copies des bots le font,
+  pour retomber sur les collections du site et du panel.
 * Champs en `snake_case` pour les données métier et les clés étrangères (`team_id`, `mc_uuid`,
   `authentik_sub`). Quelques champs de présentation historiques restent en `camelCase`
   (`isPinned`, `isLocked`, `imageUrl`, `displayOrder`, `parentId`, `isCaptain`) : ne pas propager
@@ -48,17 +48,18 @@ dépôts.
 * Les types TypeScript sont **dérivés** du schéma avec `InferSchemaType`, jamais écrits à la main.
 * Les identifiants Minecraft sont des UUID en `String`. Le Live les **normalise** (minuscules,
   tirets retirés) avant écriture.
-* Mongoose est en **9.x** sur les trois applications.
+* Mongoose est en **9.x** sur les trois applications et les deux bots.
 
-### MySQL (plugin)
+### MySQL (plugins)
 
-* Tables sans préfixe : `teams`, `team_achievements`, `player_achievements`, `core_settings`.
-* Créées par `DatabaseManager.initializeTables()` au démarrage du plugin (`CREATE TABLE IF NOT
-  EXISTS`). Il n'y a **pas** de système de migration.
-* **MySQL est le seul backend supporté.** Le repli SQLite a été retiré le 2026-08-02 : le pilote
-  n'était pas embarqué dans le JAR, et surtout un plugin qui écrit silencieusement dans un fichier
-  que ni le Panel ni les sites ne lisent paraît en bonne santé tout en perdant chaque score.
-  Identifiants manquants = refus de démarrer, avec un message explicite.
+* Tables du Core sans préfixe (`teams`, `team_achievements`, …) ; tables des autres plugins
+  préfixées par leur domaine (`event_*`, `minigame_*`, `exploration_*`, `objective_progress`).
+* Créées au démarrage de chaque plugin (`CREATE TABLE IF NOT EXISTS`) : par
+  `DatabaseManager.initializeTables()` pour le Core, par les repositories des autres plugins. Il
+  n'y a **pas** de système de migration.
+* **MySQL est le seul backend supporté** : un plugin qui écrirait dans un fichier que ni le Panel
+  ni les sites ne lisent paraîtrait en bonne santé tout en perdant chaque score. Identifiants
+  manquants = refus de démarrer, avec un message explicite.
 * Encodage `utf8mb4`.
 
 ---
@@ -154,7 +155,7 @@ Journal de modération (modèle `ModerationLog`) : `admin_id`, `action`, `target
 ### `verifications`
 
 OTP de liaison Discord : `user_id` (unique), `otp_hash`, `method` (`DM|SLASH`), `used_at`,
-`expires_at`.
+`created_at`, `expires_at` (index TTL : le document disparaît à expiration).
 
 ### `eventlogs`
 
@@ -162,24 +163,30 @@ Journal du bus d'événements (modèle `EventLog`). Un document par enveloppe : 
 clé d'idempotence), `type`, `version`, `occurred_at`, `source`, `aggregate`, `correlation_id`,
 `causation_id`, `payload` (Mixed), `status` (`RECEIVED|PROCESSED|FAILED`), `processed_at`,
 `error_message`. Deux index composés : `{ type: 1, occurred_at: -1 }` et
-`{ 'aggregate.type': 1, 'aggregate.id': 1, occurred_at: -1 }`.
+`{ 'aggregate.type': 1, 'aggregate.id': 1, occurred_at: -1 }`. Un index TTL sur `createdAt`
+purge les documents après `EVENT_LOG_RETENTION_DAYS` (30 jours). `server.metrics.heartbeat`
+n'est pas journalisé.
 
 ---
 
 ## 4. MongoDB - base Live (`LE3-Web-Live`)
 
-Le Live ne lit **jamais** la base du Core ni celle du plugin. Il reconstruit localement un
-read-model à partir des événements du bus (`live-event-consumer.ts`).
+Le Live n'ouvre jamais MySQL. Il reconstruit localement un read-model à partir des événements du
+bus (`live-event-consumer.ts`), dans la même base MongoDB que le site.
 
 | Collection | Champs | Alimentée par |
 | :--- | :--- | :--- |
 | `liveteamstates` | `slot_key` (unique), `name`, `points` | `plugin.teams.snapshot`, `plugin.team.points.updated` |
 | `liveplayerachievementstates` | `uuid` (normalisé), `achievement_count` | `plugin.achievement.granted` (`$inc`) |
 | `livesettingstates` | `key`, `value` | `plugin.settings.updated` (ex. `hide_scores`) |
-| `predictions` | `user_id`, `team_id` | Votes des spectateurs |
+| `liveeventstates` | `key` (`current`), `phase`, `edition`, `actor`, `revision` | `event.phase.changed` (un `revision` inférieur est ignoré) |
+| `livematchresults` | `match_id` (unique), `game_id`, `edition`, `ranking`, `awards` | `minigame.match.completed` |
+| `livebossdefeats` | `boss_id`, `teams`, `damage`, `day` (un fil, sans clé unique) | `event.boss.defeated` |
+| `predictions` | `user_id` (unique), `team_id` | Votes des spectateurs |
 
-Le Live embarque aussi des copies des schémas `User`, `Team` et `Signup` du Core, utilisées en
-lecture pour résoudre l'identité d'une session partagée.
+Le Live embarque aussi des copies des schémas `User`, `Team` et `Signup` du Core, lues pour
+résoudre l'identité d'une session partagée, construire le classement (équipes et inscriptions
+approuvées) et trouver les comptes Twitch liés.
 
 ---
 
@@ -189,34 +196,32 @@ lecture pour résoudre l'identité d'une session partagée.
 | :--- | :--- | :--- |
 | `staffusers` | Comptes staff | Identité **possédée par Authentik** : `authentik_sub` (unique), `username`, `display_name`, `email`, `authentik_groups`, `status`, `role_slug`, `permissions` (cache), liaison Discord facultative. Aucun mot de passe. |
 | `panelroles` | Rôles panel | `slug` (unique), `name`, `color`, `priority`, `access_groups`, `permissions` (dérivées et cachées), `is_system` |
-| `serverlogs` | Logs serveur | **Capped** 25 Mo / 50 000 documents |
-| `servermetrics` | Métriques | **Capped** 15 Mo / 100 000 documents |
+| `serverlogs` | Logs serveur | **Capped** 25 Mo / 50 000 documents ; `level`, `message`, `source`, `instance`, `meta` |
+| `servermetrics` | Métriques | **Capped** 15 Mo / 100 000 documents ; `tps`, `mspt`, `cpu_load`, `ram_used_mb`, `ram_max_mb`, `players_online`, `source`, `instance` |
 | `siteconfigs` | Config du site | Singleton `key: 'global'` : `maintenance_main`, `maintenance_live` (+ messages), `registrations_open`, `updated_by`. Les champs `hide_scores`, `event_name`, `event_tagline`, `maintenance_mode` et `maintenance_message`, jamais lus, ont été retirés du schéma le 2026-09-15 ; `hide_scores` vit dans `core_settings` du plugin |
-| `calendarevents` | Calendrier des épreuves | `slug` (unique), `name`, `description`, `modalities`, `image_url`, `starts_at`, `ends_at`, `is_published` ; les épreuves publiées sont recopiées dans la clé Redis `le3:calendar:live` |
+| `calendarevents` | Calendrier des épreuves | `slug` (unique), `name`, `description`, `modalities`, `game_slug` (mini-jeu du créneau, facultatif), `image_url`, `starts_at`, `ends_at`, `is_published` ; les épreuves publiées sont recopiées dans la clé Redis `le3:calendar:live` |
 | `dbeditoraudits` | Audit de l'éditeur MySQL | `action` (`INSERT|UPDATE|DELETE`), `table_name`, `record_pk`, `before`, `after`, auteur |
 | `teamcaches` | Cache équipes | `slot_key` (unique), `name`, `points`, `member_count`, `lp_group` |
-| `resourcelinks` | Hub de ressources | `kind` (`RESOURCE|TOOL`), `required_roles`, `display_order` |
+| `resourcelinks` | Hub de ressources | `title`, `url`, `icon`, `category`, `kind` (`RESOURCE|TOOL`), `required_roles`, `display_order` |
 
 Les collections *capped* garantissent une empreinte disque bornée : les plus anciens documents
 sont écrasés automatiquement, sans tâche de purge.
 
-Deux collections ont été **supprimées le 2026-08-02** en même temps que les événements
-`achievement.*` et les alertes Discord :
-
-* `teamachievementprogresses` : l'attribution des succès par équipe vit uniquement dans le plugin,
-  et rien ne lisait ce cache ;
-* `webhooks` : les alertes Discord automatiques sur logs critiques ont été retirées du panel.
+Les collections `teamachievementprogresses` et `webhooks`, supprimées le 2026-08-02, peuvent
+subsister dans une base ancienne : plus aucun code ne les lit.
 
 Le modèle d'autorisation (`PANEL_PERMISSIONS`, `ACCESS_GROUP_CATALOGUE`) est détaillé dans
 [Authentification et sessions](./authentication).
 
 ---
 
-## 6. MySQL - base du plugin
+## 6. MySQL - base des plugins
 
-Créée et maintenue par `DatabaseManager` (HikariCP 7.1.0, pool `LE3Core-Pool`, 10 connexions,
-timeout 5 s, pilote `mysql-connector-j` 26.7.0). Toutes les écritures passent par
-`runTaskAsynchronously` : jamais sur le thread principal.
+Ouverte par `DatabaseManager` du Core (HikariCP 7.1.0, pool `LE3Core-Pool`, 10 connexions,
+timeout 5 s, pilote `mysql-connector-j` 26.10.0). Les autres plugins empruntent ce pool par
+`LE3Core.storage()`. Aucune écriture sur le thread principal.
+
+### Tables du Core
 
 ```sql
 CREATE TABLE IF NOT EXISTS teams (
@@ -301,7 +306,35 @@ rétroactivement les lignes déjà écrites.
 Les quatre premières tables sont exactement celles reproduites par `scripts/mysql-init.sql` du
 panel pour le développement local, et celles autorisées par la liste blanche `EDITABLE_TABLES` de
 l'éditeur. `point_awards`, `team_roster_snapshot` et `team_overrides` n'y figurent pas, volontairement :
-un journal et une sauvegarde ne s'éditent pas, et une affectation se fait par commande.
+un journal et une sauvegarde ne s'éditent pas, et une affectation se fait par commande. Les tables
+des autres plugins n'y figurent pas non plus.
+
+### Tables de `LE3-Plugin-Event`
+
+| Table | Clé | Contenu |
+| :--- | :--- | :--- |
+| `event_state` | `id` (toujours 1) | `phase`, `edition`, `game_id` et `match_id` du mini-jeu en cours, `revision` (compare-and-set, publiée dans `event.phase.changed`), `updated_by`, `updated_at` |
+| `event_servers` | `instance_id` | Annuaire des serveurs : `role`, `public_host`, `public_port`, `editions_present`, `last_seen` (vivacité) |
+| `event_access` | `player_uuid` | Liste d'accès : `player_name`, `mode` (autorisé ou refusé), `reason`, `actor`, `created_at` |
+| `event_access_mode` | `instance_id` | État de la porte par serveur (`mode`, dont l'état réservé au staff), conservé au redémarrage |
+
+### Tables de `LE3-Plugin-Minigames`
+
+| Table | Clé | Contenu |
+| :--- | :--- | :--- |
+| `minigame_matches` | `match_id` | `game_id`, `edition`, `status`, `award_table` (barème figé au lancement), `seed`, `state_json`, `started_at`, `ended_at`, `credited_at` |
+| `minigame_round_results` | `(match_id, round_no, team_id)` | `headcount`, `raw_measure`, `normalized`, `round_points` |
+| `minigame_absences` | `(match_id, player_uuid)` | Absences déclarées : `team_id`, `declared_at` |
+
+Le crédit au classement général passe par `point_awards` du Core, sous la clé
+`minigame:<matchId>`.
+
+### Tables de `LE3-Plugin-Exploration`
+
+| Table | Clé | Contenu |
+| :--- | :--- | :--- |
+| `exploration_flags` | `(edition, team_id, flag)` | Drapeaux levés par équipe, `raised_at` |
+| `objective_progress` | `(edition, objective_id, team_id)` | État d'une épreuve par équipe : `state`, `steps`, `updated_at` |
 
 ---
 
@@ -319,7 +352,7 @@ un journal et une sauvegarde ne s'éditent pas, et une affectation se fait par c
 | `le3:ratelimit:<nom>:<sujet>` | String (compteur) | Limiteur de débit de Main (connexion, inscription, OTP) | fenêtre du limiteur |
 | `le3:core:team:<slot>:progress` | Hash | Progression des succès d'une équipe, écrite par le plugin | 300 s |
 | `le3:core:team:<slot>:points` | String | Total de points d'une équipe, écrit par le plugin | 300 s |
-| Cache du classement Live | String | Réponse de `GET /api/live/leaderboard` | 5 s |
+| `leaderboard_live_data` | String | Cache de la réponse de `GET /api/live/leaderboard` (clé sans préfixe) | 5 s |
 
 Les deux familles `le3:core:team:*` sont écrites en *write-through* par le plugin Minecraft
 (préfixe configurable via `redis.cache.key_prefix`). Elles évitent un aller-retour MySQL à chaque
@@ -331,13 +364,14 @@ MySQL, et une clé absente est un simple *cache miss*.
 
 ## 8. Intégrité et exploitation
 
-1. **Idempotence plutôt que transactions** : les consommateurs du bus utilisent des `upsert`
-   idempotents. Il n'y a pas de transaction multi-documents dans le code actuel.
+1. **Idempotence plutôt que transactions** côté MongoDB : les consommateurs du bus utilisent des
+   `upsert` idempotents, sans transaction multi-documents. Côté MySQL, le crédit de points
+   (`point_awards`) est une transaction.
 2. **Pas de migrations** : les schémas Mongoose s'appliquent à l'écriture, les tables MySQL sont
    créées si absentes. Un changement de schéma incompatible se gère à la main.
 3. **Index obsolètes** : Mongoose crée les index manquants au démarrage mais ne supprime jamais
-   les anciens. C'est exactement le piège documenté pour la migration du panel vers Authentik
-   (index `username_1` unique résiduel → erreur `E11000`). Vérifiez `db.<collection>.getIndexes()`
+   les anciens : un index `username_1` unique résiduel sur `staffusers` provoque une erreur
+   `E11000`. Vérifiez `db.<collection>.getIndexes()`
    après toute suppression de champ unique.
 
 ---

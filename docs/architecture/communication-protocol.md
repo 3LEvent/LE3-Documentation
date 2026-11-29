@@ -4,8 +4,10 @@ sidebar_position: 3
 
 # Protocoles de Communication
 
-Cette page définit **tous** les canaux par lesquels les services du 3LEvent échangent des données.
-Il n'en existe pas d'autre : aucun service n'ouvre la base d'un autre, aucun n'importe son code.
+Tous les canaux par lesquels les services du 3LEvent échangent des données. Les lectures directes
+d'une base par un autre service (panel sur MySQL, bots sur MongoDB) sont décrites dans
+[Schéma des données](./database-schema) ; l'API Java entre plugins dans
+[Plugins Minecraft](../projects/minecraft-plugins).
 
 ---
 
@@ -13,14 +15,15 @@ Il n'en existe pas d'autre : aucun service n'ouvre la base d'un autre, aucun n'i
 
 | Canal | Producteurs | Consommateurs | Transport |
 | :--- | :--- | :--- | :--- |
-| **Bus d'événements** | Plugin, Main, Live | Plugin, Main, Live, Panel, Discord-Admin | Redis Pub/Sub, canal `le3:eventbus` |
-| **API Plugin** | Plugin Minecraft | Core | HTTPS + en-tête `x-plugin-secret` |
+| **Bus d'événements** | Plugins (via le Core), Main, Live | Plugin Core, Main, Live, Panel, Discord-Admin | Redis Pub/Sub, canal `le3:eventbus` |
+| **API Plugin** | Plugin Core | Main | HTTPS + en-tête `x-plugin-secret` |
 | **API navigateur** | Frontends `public/js/*.ts` | Core, Live, Panel | `fetch` + cookie de session |
 | **Flux temps réel** | Panel | Navigateurs staff | SSE (`GET /api/dashboard/stream`) |
 | **Drapeaux partagés** | Panel, Discord-Admin | Main, Live | Clés Redis `le3:maintenance:*` |
 | **Calendrier publié** | Panel | Live, Discord-Admin | Clé Redis `le3:calendar:live` |
 | **Suivi des déploiements** | Serveur (`deploy.sh`) | Discord-Admin | Canal Redis `le3:admin:deploy` |
-| **Cache partagé** | Plugin | Écosystème | Clés Redis `le3:core:team:*` |
+| **Cache partagé** | Plugin Core | Écosystème | Clés Redis `le3:core:team:*` |
+| **Limitation de débit** | Main | Main | Clés Redis `le3:ratelimit:*` |
 
 ---
 
@@ -40,7 +43,7 @@ Toute publication sur `le3:eventbus` est un JSON respectant `EcosystemEventEnvel
   "occurredAt": "2026-08-02T15:30:00.000Z",
   "source": {
     "service": "minecraft-plugin",
-    "instanceId": "craftbukkit-25565",
+    "instanceId": "main",
     "environment": "production"
   },
   "aggregate": { "type": "team", "id": "red" },
@@ -56,7 +59,7 @@ Toute publication sur `le3:eventbus` est un JSON respectant `EcosystemEventEnvel
 | `type` | `<domaine>.<entité>.<action>`. **Jamais** de suffixe de version. Voir le catalogue ci-dessous. |
 | `version` | Version du *payload*. Incrémentée sur toute rupture de compatibilité. |
 | `source.service` | `minecraft-plugin`, `core-web`, `live-web`, `panel-web`, `discord-bot`, `unknown`. |
-| `source.instanceId` | Identifiant de l'instance émettrice. Côté plugin : `<nom serveur>-<port>`. |
+| `source.instanceId` | Identifiant de l'instance émettrice. Côté plugin : `general.instance_id` du `config.yml` du Core (`main` ou `minigames`), obligatoire. Côté Main : `HOSTNAME`. |
 | `source.environment` | `production`, `development`… Côté plugin, vient de `general.environment` du `config.yml`. |
 | `aggregate` | Entité concernée : `{ type, id }`. Permet le regroupement et le rejeu. |
 | `correlationId` | Identifie une chaîne d'actions. Généré si absent. |
@@ -68,16 +71,17 @@ Utilisez toujours la fabrique `createEcosystemEvent()` (TypeScript) ou `Ecosyste
 
 :::danger[Pas de suffixe `.v<n>` dans le type]
 La version vit **uniquement** dans le champ `version` de l'enveloppe. Deux endroits pour la même
-information finissent toujours par se contredire. Les types `plugin.*` ont perdu leur suffixe
-`.v1` le 2026-08-02 ; tout code qui en écrit un ne recevra jamais rien.
+information finissent toujours par se contredire : un type suffixé n'a aucun abonné et part
+dans le vide.
 :::
 
 ### Contrat dupliqué : règle d'or
 
 `ecosystem-event.ts` existe en quatre exemplaires (Main, Live, Panel, Discord-Admin) et les copies
 doivent rester **identiques au caractère près**, pas seulement compatibles. Un test de contrat
-(`ecosystem-event.test.ts`, lui aussi dupliqué à l'identique) fige la liste des `EventTypes` :
-toute modification appliquée à un seul dépôt fait échouer la CI des trois autres.
+(`ecosystem-event.test.ts`) fige la liste des `EventTypes` dans chaque dépôt : un type ajouté
+dans un seul dépôt fait échouer sa propre CI tant que le test n'est pas mis à jour, et les
+empreintes divergent.
 
 Vérification manuelle :
 
@@ -88,8 +92,10 @@ md5 repos/LE3-Web-{Main,Live,Panel}/backend/events/ecosystem-event.ts \
 ```
 
 Le plugin Minecraft porte la même définition en Java
-(`fr.le3event.core.redis.EcosystemEvent`) : elle doit être modifiée dans la même pull request, et
-`CONTRACT_REVISION` incrémenté des deux côtés. Révision courante : **`2026-08-02.2`**.
+(`fr.le3event.core.redis.EcosystemEvent`, testée par `EcosystemEventTest`) : elle doit être
+modifiée dans la même série de PR, et `CONTRACT_REVISION` incrémenté des deux côtés. Révision
+courante : **`2026-09-16.1`**. Les plugins Event, Minigames et Exploration n'ont pas de copie :
+ils publient avec les constantes `EcosystemEvent.Types` du Core.
 
 ### Catalogue des types d'événements
 
@@ -97,19 +103,40 @@ Tous les types sont déclarés dans `EventTypes` (TypeScript) et `EcosystemEvent
 **Aucun producteur ni consommateur ne doit utiliser une chaîne littérale** : une faute de frappe y
 produit un consommateur qui ne reçoit jamais rien, sans la moindre erreur.
 
-**Publiés par le plugin Minecraft**, directement sur Redis :
+**Publiés par le plugin Core**, directement sur Redis :
 
 | Constante | Type | Payload | Consommé par |
 | :--- | :--- | :--- | :--- |
-| `TEAM_ROSTER_UPDATED` | `team.roster.updated` | `{ slotKey, name, points, memberCount, lpGroup }` | Panel (`teamcaches`) |
-| `TEAM_POINTS_UPDATED` | `plugin.team.points.updated` | `{ slotKey, points }` | Live (classement) |
+| `TEAM_ROSTER_UPDATED` | `team.roster.updated` | `{ slotKey, name, points, memberCount, lpGroup }` | Panel (`teamcaches`), l'autre serveur |
+| `TEAM_POINTS_UPDATED` | `plugin.team.points.updated` | `{ slotKey, points }` | Live (classement), l'autre serveur |
 | `PLAYER_ACHIEVEMENT_GRANTED` | `plugin.achievement.granted` | `{ uuid, achievementKey, slotKey }` | Live (compteur joueur) |
-| `SETTING_UPDATED` | `plugin.settings.updated` | `{ key, value }` | Live (réglages, ex. `hide_scores`) |
+| `SETTING_UPDATED` | `plugin.settings.updated` | `{ key, value }` | Live (réglages, ex. `hide_scores`), l'autre serveur |
+| `METRICS_HEARTBEAT` | `server.metrics.heartbeat` | `{ tps, mspt, cpuLoad, ramUsedMb, ramMaxMb, playersOnline }` | Panel, Discord-Admin |
 
 `TEAM_ROSTER_UPDATED` et `TEAM_POINTS_UPDATED` sont émis par `TeamManager` à chaque
-synchronisation et à chaque variation de score. `PLAYER_ACHIEVEMENT_GRANTED` est émis par
-`AchievementManager` quand un joueur est crédité. `SETTING_UPDATED` est émis par
-`LE3CorePlugin.setHideScoresEnabled()`.
+synchronisation et à chaque variation de score ; le total publié est relu dans MySQL.
+`PLAYER_ACHIEVEMENT_GRANTED` est émis par `AchievementManager` quand un joueur est crédité.
+`SETTING_UPDATED` est émis par `LE3CorePlugin.setHideScoresEnabled()`. `METRICS_HEARTBEAT` est
+émis par `MetricsPublisher` toutes les `redis.metrics.interval_seconds` (30 s par défaut, 5 s
+minimum), sauf si `redis.metrics.enabled` vaut `false`.
+
+Le Core tourne sur deux serveurs qui partagent la même base. Chacun consomme les
+`TEAM_POINTS_UPDATED`, `TEAM_ROSTER_UPDATED` et `SETTING_UPDATED` (`hide_scores`) de l'autre pour
+rafraîchir sa copie en mémoire, sans republier.
+
+**Publiés par les plugins de l'événement**, par le client Redis du Core (`LE3Core.bus()`) :
+
+| Constante | Type | Émetteur | Payload | Consommé par |
+| :--- | :--- | :--- | :--- | :--- |
+| `EVENT_PHASE_CHANGED` | `event.phase.changed` | `LE3-Plugin-Event` (`PhaseService`), à chaque transition acceptée | `{ from, to, edition, actor, revision }` | Live (phase) |
+| `MINIGAME_ROUND_COMPLETED` | `minigame.round.completed` | `LE3-Plugin-Minigames` (`MatchRunner`), à chaque manche comptée | `{ matchId, gameId, round, rounds, points }` | aucun consommateur |
+| `MINIGAME_MATCH_COMPLETED` | `minigame.match.completed` | `LE3-Plugin-Minigames`, une fois les points écrits dans `point_awards` | `{ matchId, gameId, edition, ranking, awards }` | Live (derniers résultats) |
+| `EVENT_BOSS_DEFEATED` | `event.boss.defeated` | `LE3-Plugin-Exploration` (`Bosses`) | `{ bossId, teams, damage, day }` | Live (boss vaincus) |
+
+Aucun de ces quatre types ne porte d'état qui décide quoi que ce soit : MySQL reste la vérité, et
+un consommateur qui en manque un le rattrape en relisant la base. Les manches de test et
+d'échauffement ne publient rien. Un `revision` de phase inférieur à celui déjà vu signale un
+message périmé.
 
 **Publié par le Core** :
 
@@ -130,8 +157,8 @@ de cette fenêtre a été déclenché par quelqu'un d'autre et provoque bien une
 
 | Constante | Type | Effet |
 | :--- | :--- | :--- |
-| `METRICS_HEARTBEAT` | `server.metrics.heartbeat` | Persisté dans `servermetrics` + diffusé en SSE |
-| `LOG_ENTRY_CREATED` | `log.entry.created` | Persisté dans `serverlogs` + diffusé en SSE ; relayé dans Discord par le bot d'administration. **Aucun émetteur aujourd'hui** : le plugin ne publie pas ses logs, l'émetteur est prévu dans `LE3EventPlugin` |
+| `METRICS_HEARTBEAT` | `server.metrics.heartbeat` | Panel : persisté dans `servermetrics` (échantillonné par instance) + diffusé en SSE. Discord-Admin : surveillance de chaque instance, alerte quand elle se tait |
+| `LOG_ENTRY_CREATED` | `log.entry.created` | Panel : persisté dans `serverlogs` + diffusé en SSE ; Discord-Admin : relayé dans Discord. **Aucun émetteur** : aucun plugin ne publie ses logs, seuls ceux de Pterodactyl arrivent au panel |
 
 **Publié par le Live** :
 
@@ -140,24 +167,23 @@ de cette fenêtre a été déclenché par quelqu'un d'autre et provoque bien une
 | `PREDICTION_CREATED` | `live.prediction.created` | `{ userId, username, teamId, teamName }` | aucun consommateur |
 
 :::note[Un type sans consommateur reste un type du contrat]
-Il est déclaré dans les cinq copies pour qu'un service futur puisse s'y abonner sans toucher au
-producteur. Jusqu'à la révision `2026-08-02.2` il était publié en chaîne littérale suffixée `.v1`,
-en violation des deux règles ci-dessus.
+Il est déclaré dans les cinq copies pour qu'un service puisse s'y abonner sans toucher au
+producteur. C'est aussi le cas de `minigame.round.completed`.
 :::
 
 :::info[Types supprimés le 2026-08-02]
 Les types `achievement.progress.updated`, `achievement.granted` et les trois commandes
-`achievement.*.requested` ont été retirés du contrat. Les succès sont attribués **uniquement**
-dans le plugin ; le Panel n'en est plus qu'un annuaire en lecture seule, et plus aucun service ne
-consommait ces types.
+`achievement.*.requested` n'existent plus. Les succès sont attribués **uniquement** dans le
+plugin ; le Panel n'en est qu'un annuaire en lecture seule.
 :::
 
 ### Auto-filtrage
 
 Un service ne réagit jamais à ses propres événements : ils reviennent sur le même canal, et les
-traiter produirait une boucle. Côté plugin, `EcosystemEventBus.dispatch()` compare
-`source.service` à `EcosystemEvent.SERVICE_NAME` et laisse tomber le message avant même de
-chercher un handler.
+traiter produirait une boucle. Côté plugin, le Core tourne sur deux serveurs sous le même
+`source.service` : `EcosystemEventBus.isOwnEcho()` compare donc **le service et
+`source.instanceId`** à `general.instance_id`, et laisse tomber le message avant même de chercher
+un handler. Un événement du serveur voisin passe, le sien non.
 
 ### Règle de tolérance
 
@@ -176,7 +202,7 @@ instance a déjà persisté l'événement. Le journal est donc sûr en scaling h
 
 ## 3. API Plugin (HTTP, secret partagé)
 
-Le plugin Minecraft est le seul client de ces deux routes, montées sous `/api/plugin` sur le Core.
+Le plugin Core est le seul client de ces deux routes, montées sous `/api/plugin` sur Main.
 Elles ne sont **pas** protégées par session : l'authentification repose sur l'en-tête
 `x-plugin-secret`, comparé à `process.env.LE3_PLUGIN_SECRET` avec `secureCompare()` (comparaison à
 temps constant, protection contre les attaques temporelles).
@@ -187,7 +213,8 @@ Renvoie la composition des équipes telle que définie **sur le site**. C'est la
 le plugin gère les équipes en lecture seule.
 
 * Le nom d'équipe du site est traduit en `slotKey` du plugin via `TEAM_SLOT_MAP`
-  (`Requins Rouges` → `red`, `Bélier Bleus` → `blue`, …).
+  (`Requins Rouges` → `red`, `Bélier Bleus` → `blue`, …, `Administrateurs` → `admin`) ; un nom
+  absent de la table donne `unknown`.
 * Les comptes `ADMIN` et `STAFF` ayant lié leur compte Minecraft sont injectés dans l'équipe
   `admin`, **sauf** s'ils appartiennent déjà à une équipe de tournoi (pas de transfert).
 * En effet de bord, la réponse est aussi publiée sur le bus en `plugin.teams.snapshot`, ce qui
@@ -205,16 +232,17 @@ le plugin gère les équipes en lecture seule.
 ```
 
 Côté plugin, `TeamManager.syncTeamsFromSite()` est appelé au démarrage (bloquant, avant l'arrivée
-des joueurs), au `/le3core reload`, au `/le3core sync`, et à la réception d'un
-`plugin.teams.snapshot` externe.
+des joueurs), au `/le3core reload`, par `/le3core sync` et `/team sync now`, par l'API `LE3Core`, et à
+la réception d'un `plugin.teams.snapshot` externe. Si le site ne répond pas (ou si la synchronisation
+est en pause, `/team sync pause`), le Core garde la composition déjà en mémoire, et à froid la
+recompose depuis le dernier instantané enregistré dans `team_roster_snapshot`.
 
 ### `POST /api/plugin/events`
 
 Relais HTTP vers le bus, pour un producteur qui n'a **pas** d'accès direct à Redis.
 
-Le plugin ne l'utilise plus depuis le 2026-08-02 : il publie directement sur Redis. L'endpoint est
-conservé pour les deux cas où il reste la seule voie possible : un plugin déployé sans accès
-Redis, et tout producteur externe futur.
+Aucun plugin ne l'utilise : le Core publie directement sur Redis. L'endpoint reste la seule voie
+pour un producteur sans accès Redis.
 
 Deux formes de corps sont acceptées :
 
@@ -231,7 +259,8 @@ Réponse `202 Accepted` :
 }
 ```
 
-Codes d'erreur : `401` (secret invalide ou absent), `503` (bus indisponible).
+Codes d'erreur : `401` (secret invalide ou absent), `422` (forme courte sans `type` chaîne),
+`503` (bus indisponible).
 
 ---
 
@@ -256,9 +285,12 @@ En erreur, `success` est `false`, `data` est `null` et `error` vaut
 | :--- | :--- |
 | `200` / `201` | Succès |
 | `202` | Événement accepté et publié sur le bus |
+| `207` | Calendrier du panel enregistré mais non publié dans Redis |
 | `401` | Session absente/expirée, ou secret plugin invalide |
 | `403` | Authentifié mais permission insuffisante (`requirePermission`) |
 | `404` | Ressource introuvable |
+| `422` | Corps invalide |
+| `429` | Trop de tentatives (limitation de débit des identifiants sur Main) |
 | `503` | Bus d'événements indisponible, ou site en maintenance |
 
 Hors `/api/`, une erreur renvoie la page d'accueil (`index.html` sur Core et Live,

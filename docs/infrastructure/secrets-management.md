@@ -38,15 +38,16 @@ leur service : `REDIS_URL`, `TWITCH_CLIENT_ID` et `TWITCH_CLIENT_SECRET` (Live),
 | :--- | :--- | :--- |
 | `LE3_MONGO_URI` | **bloquant** | MongoDB |
 | `LE3_SESSION_SECRET` | **bloquant** | Session - identique au Live |
-| `REDIS_URL` | critique | Sessions + bus |
+| `REDIS_URL` | **bloquant** | Sessions, bus, limitation de débit |
 | `LE3_JWT_SECRET` | critique | Vérification JWT dans `protect` |
 | `LE3_PLUGIN_SECRET` | **critique** | Secret partagé avec le plugin |
-| `LE3_COOKIE_DOMAIN` | config | Domaine du cookie |
-| `LE3_MS_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | critique | OAuth Microsoft |
-| `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | critique | OAuth Discord |
+| `LE3_COOKIE_DOMAIN` | **bloquant en production** | Domaine du cookie |
+| `LE3_MS_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | **bloquant** | OAuth Microsoft |
+| `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | **bloquant** | OAuth Discord |
 | `LE3_DISCORD_BOT_TOKEN`, `LE3_DISCORD_GUILD_ID` | critique | Attribution de rôles |
 | `DISCORD_ROLE_INSCRIT_ID`, `DISCORD_TEAM_ROLES_IDS` | config | Identifiants de rôles |
-| `LE3_TWITCH_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | critique | OAuth Twitch |
+| `LE3_TWITCH_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | **bloquant** | OAuth Twitch |
+| `LE3_LOCAL_AUTH_ENABLED` | config | `true` monte les routes locales d'inscription et de connexion |
 
 ### `LE3-Web-Live` - Live Web
 
@@ -54,8 +55,8 @@ leur service : `REDIS_URL`, `TWITCH_CLIENT_ID` et `TWITCH_CLIENT_SECRET` (Live),
 | :--- | :--- | :--- |
 | `LE3_MONGO_URI` | **bloquant** | MongoDB |
 | `LE3_SESSION_SECRET` | **bloquant** | Session - **identique au Core** |
-| `REDIS_URL` | critique | Sessions, bus, cache du classement |
-| `LE3_COOKIE_DOMAIN` | config | Domaine du cookie |
+| `REDIS_URL` | **bloquant** | Sessions, bus, cache du classement, calendrier |
+| `LE3_COOKIE_DOMAIN` | **bloquant en production** | Domaine du cookie |
 | `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | critique | API Helix |
 | `DISCORD_PREDICTION_WEBHOOK_URL` | critique | Webhook des pronostics |
 
@@ -68,18 +69,19 @@ partagée. Aucun `LE3_JWT_SECRET` n'y est lu.
 | :--- | :--- | :--- |
 | `LE3_MONGO_URI` | **bloquant** | MongoDB du panel |
 | `LE3_SESSION_SECRET` | **bloquant** | Session isolée |
-| `REDIS_URL` | critique | Bus **partagé** avec tous les services |
-| `LE3_AUTHENTIK_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI` | **critique** | SSO |
+| `REDIS_URL` | **bloquant** | Bus **partagé** avec tous les services |
+| `LE3_AUTHENTIK_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI` | **critique** | SSO (`_REDIRECT_URI` bloquant) |
 | `LE3_BOOTSTRAP_SUPER_ADMIN` | **temporaire** | Amorçage - à vider après usage |
 | `LE3_DEV_AUTH_BYPASS` | **danger** | Doit rester `false` en production |
 | `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | critique | Liaison Discord |
 | `LE3_PLUGIN_MYSQL_HOST` / `_PORT` / `_DATABASE` / `_USER` / `_PASSWORD` | **critique** | Base du plugin |
 | `LE3_PTERODACTYL_URL` / `_API_KEY` / `_SERVER_ID` | critique | Clé **client** `ptlc_…` |
-| `LE3_ACHIEVEMENTS_CONFIG_PATH`, `LE3_PANEL_URL`, `LE3_PANEL_ALLOWED_ORIGIN` | config | |
+| `LE3_PANEL_URL` | **bloquant** | URL publique |
+| `LE3_ACHIEVEMENTS_CONFIG_PATH`, `LE3_PANEL_ALLOWED_ORIGIN`, `LE3_AUTHENTIK_POST_LOGOUT_REDIRECT_URI`, `LE3_AUTHENTIK_SCOPES`, `LE3_PTERODACTYL_*_INTERVAL_MS`, `LE3_PTERODACTYL_RAM_MAX_MB` | config | |
 
 :::warning[Onze de ces clés sont modifiables depuis le CMS du panel, en développement seulement]
 `PATCH /api/cms/env` écrit `LE3_DISCORD_*`, `LE3_PLUGIN_MYSQL_*` et `LE3_PTERODACTYL_*` dans le
-`.env` local. **En production, l'écriture est refusée** (depuis le 2026-09-15) : les valeurs vivent
+`.env` local. **En production, l'écriture est refusée** : les valeurs vivent
 dans Infisical, un `.env` écrit par le panel disparaîtrait au redémarrage suivant. Le formulaire
 est alors en lecture seule, et les trois secrets (`LE3_DISCORD_CLIENT_SECRET`,
 `LE3_PLUGIN_MYSQL_PASSWORD`, `LE3_PTERODACTYL_API_KEY`) ne sont jamais renvoyés au navigateur,
@@ -87,6 +89,26 @@ seulement leur présence. Les clés `LE3_AUTHENTIK_*` en sont volontairement exc
 frappe sur l'issuer verrouillerait tout le monde hors du panel, sans possibilité de correction par
 l'interface.
 :::
+
+### `LE3-Discord-Bot`
+
+| Variable | Criticité | Rôle |
+| :--- | :--- | :--- |
+| `LE3_DISCORD_BOT_TOKEN`, `LE3_DISCORD_CLIENT_ID`, `LE3_DISCORD_GUILD_ID` | **bloquant** | Bot joueurs |
+| `LE3_BOT_MONGO_URI` | **bloquant** | Base du bot, distincte de celle du site |
+| `LE3_MONGO_URI` | **bloquant** | Base du site, lue et écrite de façon ciblée |
+| `LE3_BOT_STATUS`, `LE3_BOT_ACTIVITY`, `LE3_BOT_ACTIVITY_TYPE`, `LE3_BOT_STREAM_URL` | config | Présence affichée |
+
+### `LE3-Discord-Admin`
+
+| Variable | Criticité | Rôle |
+| :--- | :--- | :--- |
+| `LE3_ADMIN_BOT_TOKEN`, `LE3_ADMIN_CLIENT_ID`, `LE3_DISCORD_GUILD_ID` | **bloquant** | Bot staff |
+| `LE3_ADMIN_MONGO_URI`, `LE3_PANEL_MONGO_URI`, `LE3_MONGO_URI` | **bloquant** | Sa base, celle du panel, celle du site ; trois valeurs distinctes |
+| `REDIS_URL` | **bloquant** | Bus, maintenance, calendrier, annonces de déploiement |
+| `LE3_PTERODACTYL_URL` / `_API_KEY` / `_SERVER_ID` | critique | `/mc status`, `/mc restart` |
+| `LE3_AUTHENTIK_ISSUER`, `LE3_AUTHENTIK_ADMIN_TOKEN`, `LE3_AUTHENTIK_ENROLLMENT_FLOW` | critique | `/staff invite` |
+| `LE3_DEPLOY_SSH_HOST` / `_USER` / `_KEY` / `_HOST_KEY` | **critique** | `/deploy`, clé contrainte à une commande côté serveur |
 
 ### `LE3-Plugin-Core`
 
@@ -115,7 +137,7 @@ sont absents : il n'existe aucun repli silencieux.
 | :--- | :--- |
 | `LE3_SESSION_SECRET` | `LE3-Web-Main` et `LE3-Web-Live` |
 | `LE3_PLUGIN_SECRET` ↔ `api.secret` | Core et plugin |
-| `REDIS_URL` ↔ `redis.uri` | les quatre services (bus et cache communs) |
+| `REDIS_URL` ↔ `redis.uri` | Main, Live, Panel, Discord-Admin et le plugin Core (bus et cache communs) |
 
 :::danger[Une divergence ne provoque aucune erreur au démarrage]
 Elle se manifeste plus tard, et ailleurs : des joueurs déconnectés en changeant de sous-domaine,
@@ -169,8 +191,10 @@ if (!MONGO_URI) {
 }
 ```
 
-Le chargement se fait via `dotenv` en développement et via `node --env-file=.env` en production
-(`npm start`).
+En développement, `.env` est chargé par `tsx --env-file=.env` (`npm run dev`) ou
+`node --env-file=.env` (`npm start`). En production, il n'y a pas de `.env` : les variables sont
+injectées dans le processus par le CLI Infisical au lancement du conteneur. Les applications web
+lisent leurs variables obligatoires par `requireEnv` (`utils/env.ts`).
 
 ### Java
 
@@ -189,15 +213,16 @@ if (isBlank(dbName) || isBlank(username) || isBlank(password)) {
 
 ## 8. GitHub Secrets
 
-**Aucun secret d'organisation, aucun secret de dépôt.** Vérifié le 2026-08-01.
+**Aucun secret d'organisation.** Un seul secret de dépôt, dans les trois plugins de l'événement :
 
-Sept secrets d'organisation existaient, en `visibility: all` donc lisibles par les seize dépôts de
-l'époque, et référencés par aucun workflow. Ils dataient de mars 2026 et n'avaient jamais été
-modifiés. Ils ont été supprimés, ainsi que `LE3_SYNC_TOKEN` et le workflow qui le consommait.
+| Secret | Dépôts | Usage |
+| :--- | :--- | :--- |
+| `GITHUB_TOKEN` | tous | Fourni automatiquement, publication sur GitHub Packages |
+| `LE3_PACKAGES_READ_TOKEN` | `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration` | Jeton en lecture des paquets, pour résoudre les artefacts des autres plugins dans `publish.yml` et `release.yml` |
 
-| Secret | Usage |
-| :--- | :--- |
-| `GITHUB_TOKEN` | Fourni automatiquement, publication sur GitHub Packages |
+Sur le plan Free, un secret d'organisation n'est pas transmis aux dépôts privés : le jeton est
+donc déclaré dépôt par dépôt. `build-verify.yml` n'en a pas besoin (permission `packages: read` du
+jeton du workflow).
 
 Les workflows s'exécutent avec des permissions restreintes, élargies explicitement au cas par
 cas (`contents: write`, `packages: write`).
@@ -206,19 +231,17 @@ cas (`contents: write`, `packages: write`).
 
 ## 9. Ne jamais coder un secret en dur
 
-Deux applications signaient les sessions avec une valeur de repli littérale :
+Une valeur de repli littérale, par exemple :
 
 ```ts
 secret: SESSION_SECRET || 'une_constante_committee'
 ```
 
-Sans la variable, l'application démarrait quand même et signait tous les cookies avec une
-constante lisible dans le dépôt. Quiconque avait accès au code pouvait forger une session
-pour n'importe quel compte, y compris `super-admin` sur le panel, ce qui contourne
-entièrement Authentik.
-
-Corrigé le 2026-08-01 : les deux applications refusent maintenant de démarrer sans
-`LE3_SESSION_SECRET`, conformément au principe d'**échec explicite** du §1.
+laisse l'application démarrer sans la variable et signer tous les cookies avec une constante
+lisible dans le dépôt : quiconque a accès au code forge une session pour n'importe quel compte, y
+compris `super-admin` sur le panel, ce qui contourne entièrement Authentik. Les applications
+refusent de démarrer sans `LE3_SESSION_SECRET`, conformément au principe d'**échec explicite** du
+§1.
 
 ---
 

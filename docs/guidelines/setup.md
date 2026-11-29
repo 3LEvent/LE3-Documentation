@@ -4,8 +4,6 @@ sidebar_position: 1
 
 # Configuration de l'Environnement
 
-Ce guide décrit la mise en place d'un poste de travail pour contribuer aux dépôts du 3LEvent.
-
 ---
 
 ## 1. Prérequis communs
@@ -13,11 +11,11 @@ Ce guide décrit la mise en place d'un poste de travail pour contribuer aux dép
 | Outil | Version | Nécessaire pour |
 | :--- | :--- | :--- |
 | **Git** | 2.40+ | tous |
-| **Node.js** | **20 LTS ou supérieur** | applications web, documentation |
+| **Node.js** | **20 LTS ou supérieur** (22 pour les bots) | applications web, bots, documentation |
 | **npm** | fourni avec Node | applications web, documentation |
 | **Docker + Docker Compose** | récent | services locaux (Mongo, Redis, MySQL) |
-| **JDK 25** (Temurin) | 25 | plugin Minecraft |
-| **Maven** | 3.9+ | plugin Minecraft |
+| **JDK 25** (Temurin) | 25 | plugins Minecraft |
+| **Maven** | 3.9+ | plugins Minecraft |
 | **Terminal** | zsh, bash ou PowerShell 7 | tous |
 
 :::info[Pas de CLI de framework frontend]
@@ -48,7 +46,10 @@ npm install
 cp .env.example .env    # puis remplir avec des valeurs de TEST
 ```
 
-Les trois dépôts fournissent un `.env.example` à jour et commenté.
+Les trois dépôts fournissent un `.env.example` commenté. Toute variable obligatoire doit être
+renseignée, même en local : sur Main, les identifiants OAuth Microsoft, Discord et Twitch sont
+lus par `requireEnv` et une valeur absente fait échouer le démarrage. Des valeurs de test
+suffisent.
 
 ### Développement avec rechargement à chaud
 
@@ -93,7 +94,8 @@ npm run docker:down   # arrêt (-v pour effacer les volumes)
 
 MySQL est exposé sur le port **3307** côté hôte pour éviter tout conflit avec une instance locale,
 et initialisé par `scripts/mysql-init.sql` qui reproduit le schéma du plugin avec des données de
-démonstration.
+démonstration. Seules les quatre tables éditables du Core y sont ; les plugins créent les leurs
+au démarrage.
 
 Pointez ensuite les `.env` des autres applications sur ces mêmes instances.
 
@@ -118,7 +120,23 @@ En développement, le cookie n'a **pas** de domaine (`domain: undefined`) : `loc
 
 ---
 
-## 4. Plugin Minecraft (`LE3-Plugin-Core`)
+## 4. Bots Discord (`LE3-Discord-Bot`, `LE3-Discord-Admin`)
+
+```bash
+npm install
+cp .env.example .env
+npm run dev        # tsx watch backend/bot.ts
+npm run register   # publie les commandes slash (remplace tout le jeu de commandes)
+```
+
+Chaque bot exige sa propre base MongoDB, distincte de celles qu'il lit (`LE3_BOT_MONGO_URI` ≠
+`LE3_MONGO_URI` ; `LE3_ADMIN_MONGO_URI` différente des bases du panel et du site) : le démarrage
+échoue si deux URI coïncident. Voir [Discord Bot](../projects/discord-bot) et
+[Discord Admin](../projects/discord-admin).
+
+---
+
+## 5. Plugins Minecraft
 
 ```bash
 git clone git@github.com:3LEvent/LE3-Plugin-Core.git
@@ -127,41 +145,51 @@ mvn clean package        # JAR shadé dans target/
 ```
 
 `JAVA_HOME` doit pointer sur le **JDK 25**, la version déclarée dans `<java.version>` du `pom.xml`
-et passée par `build-verify.yml` au moteur partagé. Les trois doivent rester alignés.
+et passée par `build-verify.yml` au moteur partagé (dont c'est aussi la valeur par défaut). Un JDK
+plus ancien ne suffit pas : `paper-api` 26.x est compilé pour Java 25, et un javac 21 refuse de
+lire ses classes avec `class file has wrong version 69.0, should be 65.0`.
 
-Un JDK plus ancien ne suffit pas : `paper-api` 26.x est compilé pour Java 25, et un javac 21
-refuse de lire ses classes avec `class file has wrong version 69.0, should be 65.0`. Noter que
-`java-engine.yml` garde `21` comme défaut pour les autres dépôts : c'est `build-verify.yml` qui
-impose `25` côté plugin, via `with: java-version`.
+`LE3-Plugin-Event`, `LE3-Plugin-Minigames` et `LE3-Plugin-Exploration` dépendent d'artefacts
+publiés sur GitHub Packages (`le3-core-plugin`, `le3-kit`, `le3-event-api`). En local : un jeton
+classique `read:packages` déclaré dans `~/.m2/settings.xml` (serveur `github`), ou `mvn install`
+dans les checkouts du Core puis d'Event. `mvn -B clean verify` construit et teste le projet
+multi-modules ; déposer le jar shadé, jamais `original-*.jar`.
 
 Le `fmt-maven-plugin` s'exécute en phase `validate` et **reformate les sources** au Google Java
 Style à chaque build. Ne combattez pas le formateur : commitez le résultat.
 
 ### Serveur de test local
 
-1. Un serveur **Paper 26.3.x** local, démarré sur une JVM 25 ou plus.
+1. Un serveur **Paper 26.3.x** local, démarré sur une JVM 25 ou plus, avec **LuckPerms**
+   (dépendance obligatoire du Core).
 2. Copier `target/LE3CorePlugin-1.0.0-SNAPSHOT.jar` dans `plugins/`.
 3. Démarrer une fois pour générer `plugins/LE3CorePlugin/config.yml`, `achievements.yml`,
    `data.yml`.
-4. Renseigner la section `database` : **MySQL est obligatoire**, il n'y a plus de repli SQLite.
+4. Renseigner `general.instance_id` (`main` ou `minigames`) : vide, le plugin refuse de démarrer.
+5. Renseigner la section `database` : **MySQL est obligatoire**, sans repli.
    Le plus simple en local est le conteneur MySQL du panel (`npm run docker:up` dans
    `LE3-Web-Panel`, port `3307`).
-5. Régler `api.sync_url` sur votre Core local (`http://localhost:3000/api/plugin/sync-teams`) et
+6. Régler `api.sync_url` sur votre Core local (`http://localhost:3000/api/plugin/sync-teams`) et
    `api.secret` sur la même valeur que `LE3_PLUGIN_SECRET`.
-6. Facultatif : `redis.enabled: true` et `redis.uri` identique au `REDIS_URL` des applications web,
+7. Facultatif : `redis.enabled: true` et `redis.uri` identique au `REDIS_URL` des applications web,
    pour tester le cache partagé et le bus d'événements.
-7. Facultatif : `general.environment: development`, pour que le Panel distingue votre télémétrie
+8. Facultatif : `general.environment: development`, pour que le Panel distingue votre télémétrie
    de celle de production.
+9. Pour les autres plugins : `LE3EventPlugin` (avec `role`, `public_host`, `access: OPEN` sur un
+   serveur de test) puis Minigames ou Exploration, et le dossier de l'édition sous
+   `plugins/LE3-Editions/<édition>/`. Sur un serveur au rôle `MINIGAMES`, `/mg test <jeu>` joue
+   une manche sans écriture ni crédit.
 
 :::warning[Le démarrage du plugin dépend du site]
 `syncTeamsFromSite().join()` bloque `onEnable` jusqu'à la réponse du Core. Si votre Core local
-n'est pas lancé, le serveur démarre avec **10 secondes de retard** et aucune équipe chargée. C'est
-le comportement attendu, pas un bug.
+n'est pas lancé, le serveur démarre avec **10 secondes de retard** et charge le dernier roster
+enregistré dans `team_roster_snapshot`, ou aucune équipe s'il n'y en a pas. C'est le comportement
+attendu, pas un bug.
 :::
 
 ---
 
-## 5. Configuration TypeScript
+## 6. Configuration TypeScript
 
 Trois fichiers par application, à ne pas confondre :
 
@@ -169,7 +197,7 @@ Trois fichiers par application, à ne pas confondre :
 | :--- | :--- |
 | `tsconfig.json` (racine) | Base commune : `target ES2022`, `NodeNext`, mode strict complet |
 | `backend/tsconfig.json` | Serveur : `lib: ["ES2022"]`, `types: ["node"]`, sortie `dist/backend` |
-| `public/tsconfig.json` | Navigateur : `lib` avec `DOM`, `types: []`, `module: ESNext`, sortie `dist/public` |
+| `public/tsconfig.json` | Navigateur : `lib` avec `DOM`, `types: []`, `module: ESNext`, `moduleResolution: bundler`, sortie `dist/public` |
 
 Le mode strict est **complet** et non négociable : `noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`,
@@ -186,7 +214,7 @@ configuration.
 
 ---
 
-## 6. IDE
+## 7. IDE
 
 ### IntelliJ IDEA - Java
 
@@ -195,14 +223,14 @@ configuration.
 
 ### VS Code / WebStorm - TypeScript et documentation
 
-* **ESLint** (les dépôts embarquent `eslint` 9).
+* **ESLint** (les dépôts embarquent `eslint` 10).
 * **Tailwind CSS IntelliSense** : attention, Tailwind v4 déclare ses tokens dans `input.css` via
   `@theme`, pas dans `tailwind.config.js`.
 * **Mermaid** pour prévisualiser les diagrammes de cette documentation.
 
 ---
 
-## 7. Documentation (`LE3-Documentation`)
+## 8. Documentation (`LE3-Documentation`)
 
 Site **Docusaurus 3**.
 
@@ -227,7 +255,7 @@ npm run serve  # prévisualisation du build
 
 ---
 
-## 8. Accès à demander
+## 9. Accès à demander
 
 1. **GitHub** : rejoindre l'organisation 3LEvent.
 2. **Authentik** (`sso.3levent.fr`) : obligatoire pour accéder au panel staff.

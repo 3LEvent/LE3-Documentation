@@ -13,8 +13,8 @@ vôtres : elles portent des décisions déjà prises (format de réponse, sécur
 
 ### Réponse API standard
 
-Chaque contrôleur définit ce helper en haut de fichier. La duplication est assumée : le format est
-un contrat public.
+Sur Main, chaque contrôleur définit ce helper en haut de fichier ; le Panel l'importe de
+`utils/helpers.ts`, le Live a son équivalent `createResponse`. Le format est un contrat public.
 
 ```ts
 const sendResponse = (
@@ -257,50 +257,54 @@ profil inconnu, plutôt qu'une image par défaut.
 
 ## 5. Java / Paper
 
-### Écriture SQL asynchrone
+### Écriture SQL asynchrone avec relecture
+
+`DatabaseManager.modifyTeamPointsAsync()` du Core : l'écriture et la relecture du total dans la
+même tâche asynchrone, parce que deux serveurs écrivent la même colonne.
 
 ```java
-public void modifyTeamPointsAsync(@NotNull String teamId, int pointsDelta) {
-    Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-        var sql = "UPDATE teams SET points = points + ? WHERE id = ?";
-        try (var conn = getConnection(); var stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, pointsDelta);
-            stmt.setString(2, teamId);
-            stmt.executeUpdate();
-        } catch (SQLException e) {
-            StyledLogger.error("[Database] Failed to modify points for slot {0}.", teamId);
+public void modifyTeamPointsAsync(
+    @NotNull String teamId, int pointsDelta, @NotNull IntConsumer onTotal) {
+  var update = "UPDATE teams SET points = points + ? WHERE id = ?";
+  var select = "SELECT points FROM teams WHERE id = ?";
+  runAsync(() -> {
+    try (var conn = getConnection()) {
+      try (var stmt = conn.prepareStatement(update)) {
+        stmt.setInt(1, pointsDelta);
+        stmt.setString(2, teamId);
+        stmt.executeUpdate();
+      }
+      try (var stmt = conn.prepareStatement(select)) {
+        stmt.setString(1, teamId);
+        try (var rs = stmt.executeQuery()) {
+          if (rs.next()) onTotal.accept(rs.getInt("points"));
         }
-    });
+      }
+    } catch (SQLException e) {
+      // Pas de rappel : publier un total que personne n'a écrit serait pire que se taire.
+      StyledLogger.error("[Database] Failed to modify points for slot {0}.", teamId);
+    }
+  });
 }
 ```
 
-### Lecture asynchrone avec `CompletableFuture`
+### Utiliser le Core depuis un autre plugin
 
 ```java
-public CompletableFuture<Integer> getTeamProgressAsync(@NotNull String teamId, @NotNull String key) {
-    CompletableFuture<Integer> future = new CompletableFuture<>();
-    Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-        var sql = "SELECT progress FROM team_achievements WHERE team_id = ? AND achievement_key = ?";
-        try (var conn = getConnection(); var stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, teamId);
-            stmt.setString(2, key);
-            try (var rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    future.complete(rs.getInt("progress"));
-                    return;
-                }
-            }
-        } catch (SQLException e) {
-            StyledLogger.error("[Database] Progress retrieval failed: {0}", e.getMessage());
-        }
-        future.complete(0);   // valeur de repli : le future se complète toujours
-    });
-    return future;
+var registration = Bukkit.getServicesManager().getRegistration(LE3Core.class);
+if (registration == null || registration.getProvider().apiMajor() != LE3Core.API_MAJOR) {
+  // refuser de démarrer : Core absent ou API incompatible
 }
+LE3Core core = registration.getProvider();
+
+// Crédit idempotent : un rejeu sous la même clé ne crédite rien et renvoie le total.
+core.points()
+    .award("minigame:" + matchId, slotKey, points, "Frost Fall, 1re place", "LE3MinigamesPlugin")
+    .whenComplete((total, error) -> { /* hors thread principal */ });
 ```
 
-Un `CompletableFuture` qui ne se complète jamais gèle l'appelant : prévoyez systématiquement le
-chemin d'échec.
+`Points.award` renvoie un `CompletableFuture<Integer>` qui échoue (`IllegalArgumentException`,
+erreur SQL) au lieu de se taire : un `CompletableFuture` qui ne se complète jamais gèle l'appelant.
 
 ### Upsert MySQL
 
@@ -309,8 +313,7 @@ var sql = "INSERT INTO core_settings (setting_key, setting_value) VALUES (?, ?)"
         + " ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)";
 ```
 
-MySQL est le seul backend du plugin : le repli SQLite et sa variante `ON CONFLICT` ont été retirés
-le 2026-08-02.
+MySQL est le seul backend des plugins.
 
 ### Opération Redis tolérante à la panne
 
@@ -342,14 +345,19 @@ payload.addProperty("points", points);
 eventBus.publish(EcosystemEvent.Types.TEAM_POINTS_UPDATED, "team", teamId, payload);
 ```
 
+Depuis un autre plugin, même appel par `core.bus().publish(...)` : l'enveloppe porte l'identité
+du serveur (`general.instance_id`).
+
 ### Réagir à un événement du bus
 
 ```java
-eventBus.on(EcosystemEvent.Types.TEAM_SNAPSHOT_PUBLISHED, payload -> {
+eventBus.on(EcosystemEvent.Types.TEAM_SNAPSHOT_PUBLISHED, (source, payload) -> {
     // Le handler est rappelé sur le thread principal : l'API Bukkit est utilisable ici.
     if (teamManager.wasSyncRequestedRecently()) return;   // notre propre écho
     teamManager.syncTeamsFromSite();
 });
+// `source` (EventSource) dit qui a publié : source.isSiblingPlugin(instanceId) reconnaît
+// l'autre serveur du plugin. Les échos de cette instance n'arrivent jamais jusqu'ici.
 
 eventBus.start();   // à appeler après avoir enregistré tous les handlers
 ```
@@ -357,26 +365,30 @@ eventBus.start();   // à appeler après avoir enregistré tous les handlers
 ### Appel HTTP vers l'API du site
 
 ```java
-public CompletableFuture<Void> syncTeamsFromSite() {
-    return CompletableFuture.runAsync(() -> {
-        var apiUrl = plugin.getConfig().getString("api.sync_url");
-        var apiSecret = plugin.getConfig().getString("api.secret", "CHANGE_ME");
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(apiUrl))
-                .header("x-plugin-secret", apiSecret)
-                .timeout(Duration.ofSeconds(10))   // toujours borner un appel réseau
-                .GET()
-                .build();
-        // ... vérifier response.statusCode(), puis le champ "success" de l'enveloppe
-    });
+// TeamManager.fetchRosterFromSite(), appelé hors du thread principal par syncTeamsFromSite().
+// Aucune valeur par défaut : api.sync_url et api.secret sont validés au démarrage.
+String apiUrl = plugin.getConfig().getString("api.sync_url");
+String apiSecret = plugin.getConfig().getString("api.secret");
+if (apiUrl == null || apiUrl.isBlank() || apiSecret == null || apiSecret.isBlank()) {
+    StyledLogger.error("[Teams] api.sync_url or api.secret is empty in config.yml. Roster sync aborted.");
+    return Optional.empty();
 }
+
+HttpRequest request = HttpRequest.newBuilder()
+        .uri(URI.create(apiUrl))
+        .header("x-plugin-secret", apiSecret)
+        .timeout(Duration.ofSeconds(10))   // toujours borner un appel réseau
+        .GET()
+        .build();
+// ... vérifier response.statusCode(), puis le champ "success" de l'enveloppe
 ```
 
-### Texte coloré (Adventure, pas MiniMessage)
+### Texte coloré
 
-Le plugin utilise le `LegacyComponentSerializer` d'Adventure via `ColorTranslator`, avec les codes
-`&` et hexadécimaux `&#RRGGBB` - **pas** MiniMessage.
+Le Core utilise le `LegacyComponentSerializer` d'Adventure via `ColorTranslator`, avec les codes
+`&` et hexadécimaux `&#RRGGBB`, **pas** MiniMessage. Event, Minigames et Exploration, eux, écrivent
+leurs messages en MiniMessage avec la palette du thème de l'édition (`Messages` et `Theme` de
+`le3-kit`).
 
 ```java
 // Message lu depuis config.yml, jamais écrit en dur
@@ -387,15 +399,14 @@ player.sendMessage(ColorTranslator.translateColors(player, raw
 ```
 
 `translateColors` applique aussi les placeholders PlaceholderAPI quand le plugin est présent, et
-retire l'italique par défaut des composants. Variantes disponibles : `stripColors`,
-`getStripped`, `toPlainText`.
+retire l'italique par défaut des composants. Autres méthodes : `stripColors`, `toPlainText`.
 
 ### Journalisation
 
 ```java
 StyledLogger.success("[Core] Plugin enabled successfully - Version {0}", getPluginMeta().getVersion());
 StyledLogger.warn("[Hook] Vault not found. Economy features are disabled.");
-StyledLogger.error("[Database] Failed to initialize tables: {0}", e.getMessage());
+StyledLogger.error("[Teams] Web API unreachable: {0}", String.valueOf(e.getMessage()));
 ```
 
 Messages paramétrés `{0}` (`MessageFormat`), jamais de concaténation.

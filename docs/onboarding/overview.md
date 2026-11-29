@@ -60,7 +60,8 @@ par e-mail. Trois choses à savoir sur ce lien :
 ## 4. Le moment où tu vas croire que ça a échoué
 
 À ta première connexion au panel, ton compte est créé automatiquement, **sans aucun rôle et
-sans aucune permission**.
+sans aucune permission**. (Si un administrateur a fermé la création automatique des comptes,
+la connexion est refusée : préviens ton contact.)
 
 Tu verras donc une interface presque vide, et la mention qu'aucun rôle ne t'est attribué. **Ce
 n'est pas un bug, et tu n'as rien raté.** C'est une décision d'architecture : être authentifié

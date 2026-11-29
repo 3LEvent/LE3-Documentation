@@ -24,7 +24,7 @@ C'est le seul dépôt **public** de l'organisation.
 
 ## Installation
 
-Node.js 20 ou supérieur.
+Node.js 20 ou supérieur (la CI de publication utilise Node 20, `npm ci`).
 
 ```bash
 npm install
@@ -70,7 +70,7 @@ docs/
 │   └── administrateur.md       # Administrateur : serveur, secrets, déploiement
 ├── architecture/
 │   ├── overview.md             # Vue d'ensemble, découplage, bus partagé
-│   ├── database-schema.md      # Cinq espaces de stockage, collections, tables
+│   ├── database-schema.md      # Six espaces de stockage, collections, tables
 │   ├── communication-protocol.md # Tous les canaux inter-services
 │   └── authentication.md       # Sessions joueurs et staff, RBAC du panel
 ├── projects/
@@ -78,7 +78,9 @@ docs/
 │   ├── web-core.md             # LE3-Web-Main
 │   ├── web-live.md             # LE3-Web-Live
 │   ├── staff-panel.md          # LE3-Web-Panel
-│   ├── minecraft-plugins.md    # LE3-Plugin-Core
+│   ├── minecraft-plugins.md    # LE3-Plugin-Core et LE3-Plugin-Event
+│   ├── minecraft-minigames.md  # LE3-Plugin-Minigames
+│   ├── minecraft-exploration.md # LE3-Plugin-Exploration
 │   ├── discord-bot.md          # LE3-Discord-Bot
 │   └── discord-admin.md        # LE3-Discord-Admin
 ├── guidelines/
@@ -123,7 +125,13 @@ Les composants React et le design system global vivent dans `src/` :
 
 ## Publication
 
-Le workflow `deploy.yml` compile et publie sur GitHub Pages à chaque push sur `main`.
+Le workflow `deploy.yml` compile et publie sur GitHub Pages à chaque push sur `main` (ou à la
+main). `main` est protégée par un ruleset : toute modification passe par une PR fusionnée en
+squash. La branche `develop` n'est qu'une copie de `main`, réalignée après chaque fusion :
+
+```bash
+git fetch origin && git push -f origin origin/main:refs/heads/develop
+```
 
 ---
 

@@ -50,7 +50,18 @@ npm run serve          # sert le build de production
 ```
 
 `npm run build` est la seule vérification qui compte : il détecte les liens internes cassés et
-les références de sidebar invalides.
+les références de sidebar invalides. Aucune CI ne tourne sur les PR : seul le push sur `main`
+déclenche `deploy.yml`, donc un build cassé se découvre après la fusion si on ne l'a pas lancé
+avant.
+
+## Branches
+
+Le dépôt se travaille sur `main` (PR obligatoire, squash, historique linéaire). `develop` ne sert
+à rien d'autre qu'à rester égale à `main` ; après chaque fusion :
+
+```bash
+git fetch origin && git push -f origin origin/main:refs/heads/develop
+```
 
 ## Conventions de rédaction
 
@@ -61,7 +72,7 @@ restent en anglais.
 sinon. Le dépôt en compte zéro, c'est vérifiable :
 
 ```bash
-git grep -c '—' -- '*.md'
+git grep -c "$(printf '\342\200\224')" -- '*.md'   # le tiret cadratin, en octets
 ```
 
 ## Ce qui exige une question

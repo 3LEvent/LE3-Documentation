@@ -53,16 +53,16 @@ sans trace empêche de voir qu'on essaie.
 | `panel` | **lecture seule** | comptes staff, rôles, configuration du site |
 | `site` | **lecture seule** | inscriptions, équipes |
 
-**Le démarrage échoue si deux de ces URI coïncident.** Même logique que le bot public, et pour la
-même raison : la version précédente de ce dernier partageait la base du site et y avait écrit des
-champs que les schémas du site ne déclaraient pas, qu'il a fallu nettoyer à la main en production.
+**Le démarrage échoue si deux de ces URI coïncident.** Même logique que le bot public : un bot
+qui partage une base finit par y écrire des champs que ses propriétaires ne déclarent pas.
 
 Les modèles sous `models/panel/` et `models/site/` sont des **copies conformes**. Ne jamais y
 ajouter un champ : un ajout côté panel commence dans `LE3-Web-Panel`.
 
-Une exception assumée : le contrôle de maintenance **écrit** dans la configuration du panel.
-C'est la source de vérité, et la contourner produirait une incohérence au prochain démarrage du
-panel, qui réécrit les clés Redis depuis sa base.
+Une exception assumée : `/site maintenance` et `/site inscriptions` **écrivent** dans
+`siteconfigs` du panel. Pour la maintenance, le bot écrit la clé Redis, la relit, puis la base du
+panel, et remet la clé à son état précédent si la base refuse : le panel réécrit les clés depuis
+sa base à chaque démarrage, une écriture d'un seul côté serait perdue ou incohérente.
 
 ## 3. Commandes
 
@@ -70,28 +70,43 @@ panel, qui réécrit les clés Redis depuis sa base.
 | :--- | :--- |
 | `/mc status` | État du serveur de jeu : joueurs, TPS, mémoire |
 | `/mc restart` | Redémarrage du serveur de jeu |
-| `/site maintenance` | Bascule un site public en maintenance |
-| `/site inscriptions` | Ouvre ou ferme les inscriptions |
-| `/calendrier` | Consulte le calendrier publié par le panel |
+| `/site maintenance <site> <active>` | Bascule `3levent.fr` ou `live.3levent.fr` en maintenance |
+| `/site inscriptions <ouvertes>` | Écrit `registrations_open` dans la configuration du panel (voir ci-dessous) |
+| `/calendrier` | Consulte le calendrier publié par le panel (`le3:calendar:live`) |
 | `/site etat` | État de la maintenance et des inscriptions |
-| `/staff invite` | Génère une invitation au panel |
+| `/staff invite <email> [nom]` | Génère une invitation au panel (Authentik) |
 | `/staff sync` | Réaligne tous les rôles Discord sur le panel |
 | `/link` | Constate la liaison faite depuis le panel et resynchronise ses rôles ; le bot ne lie rien lui-même |
 | `/deploy status` | Dernier déploiement de chaque service |
 | `/deploy run` | Déclenche le déploiement d'un service |
-| `/audit` | Dernières actions du staff passées par le bot, refus compris |
+| `/audit [membre] [resultat]` | Dernières actions du staff passées par le bot, refus compris, filtrables |
+
+:::caution[`/site inscriptions` n'agit sur aucun site public]
+`registrations_open` n'est lu que par le panel, pour autoriser ou non la création automatique
+d'un compte staff à la première connexion Authentik. Le site public ne le lit pas : fermer les
+« inscriptions » par cette commande ne ferme pas l'inscription des joueurs à l'événement.
+:::
 
 Les permissions sont graduées par conséquence, jamais par ancienneté : lire un statut est ouvert
 largement, redémarrer le serveur et inviter au staff restent aux deux rôles les plus élevés. Elles
-s'expriment en clés de rôles dans `config.json`, jamais en identifiants Discord codés dans le
-code. Les commandes sont visibles de tout le staff : l'accès se décide dans `config.json` et le
+s'expriment dans `config.json` (`permissions`) en douze clés (`mc.status`, `mc.restart`,
+`site.maintenance`, `site.inscriptions`, `site.etat`, `calendrier`, `staff.invite`, `staff.sync`,
+`link`, `deploy.status`, `deploy.run`, `audit`), chacune listant des clés de rôles, jamais des
+identifiants Discord codés dans le code. Les commandes sont visibles de tout le staff : l'accès se décide dans `config.json` et le
 panel, pas dans l'affichage. Les boutons de confirmation revérifient le rôle et le compte panel au
 clic. Réponses et alertes sont des cartes Components V2.
 
 ## 4. Alertes
 
 Le bot surveille le bus d'événements et l'état de l'infrastructure, et publie dans des salons
-dédiés.
+dédiés. Les battements `server.metrics.heartbeat` sont suivis **par instance** (`main`,
+`minigames`) : un seul horodatage cacherait la chute d'un serveur tant que l'autre bat. Les logs
+`log.entry.created` de niveau `ERROR` et `CRITICAL` seraient relayés, cinq par minute au plus, le
+reste résumé ; aucun service ne publie ce type aujourd'hui.
+
+Les annonces de déploiement arrivent par le canal Redis privé `le3:admin:deploy`, sur lequel le
+script de déploiement du serveur publie son verdict ; ce canal n'est pas un type du contrat du
+bus.
 
 `transition` **n'émet qu'au changement d'état**. C'est le point qui décide de l'utilité du
 système : une alerte republiée à chaque battement manquant noie le salon en quelques minutes, et
@@ -139,5 +154,6 @@ toute commande absente du code disparaît. Le bot ne s'enregistre jamais lui-mê
 `backend/events/ecosystem-event.ts` est la **quatrième copie TypeScript** du contrat, après
 `LE3-Web-Main`, `LE3-Web-Live` et `LE3-Web-Panel`, auxquelles s'ajoute la copie Java du plugin.
 
-Toute modification touche **les cinq dans la même PR**, et `CONTRACT_REVISION` est incrémenté. Le
-test de contrat est présent ici aussi.
+Toute modification touche **les cinq dans la même série de PR**, et `CONTRACT_REVISION` est
+incrémenté (révision courante `2026-09-16.1`). Le test de contrat est présent ici aussi. Le bot ne
+publie rien sur le bus : il consomme `server.metrics.heartbeat` et `log.entry.created`.
