@@ -8,16 +8,13 @@ Le design system du 3LEvent est implémenté en **Tailwind CSS v4**, sans fichie
 JavaScript : les tokens sont déclarés dans la directive `@theme` de `public/src/input.css`, dans
 chaque application.
 
-:::warning[`tailwind.config.js` n'est plus la source de vérité]
-Chaque dépôt contient encore un `tailwind.config.js` hérité de Tailwind v3. En v4, **c'est
-`public/src/input.css` qui fait foi**. Modifier une couleur dans le fichier JS n'a aucun effet.
-:::
+Aucun dépôt n'a de `tailwind.config.js` : en v4, **`public/src/input.css` fait foi**.
 
 ---
 
 ## 1. Palette de marque - la règle des trois couleurs
 
-L'identité repose sur trois couleurs, et trois seulement.
+L'identité web repose sur trois couleurs, et trois seulement.
 
 | Token | Hex | Rôle |
 | :--- | :--- | :--- |
@@ -87,8 +84,9 @@ même (vitrine publique, outil de travail, overlay de diffusion).
   (`--font-main`).
 * **Police monospace** (panel uniquement) : `JetBrains Mono`, repli `ui-monospace,
   SFMono-Regular, Menlo` (`--font-mono`) - utilisée pour la console de logs.
-* In-game : police Minecraft par défaut, formatage via les codes `&` et hexadécimaux `&#RRGGBB`
-  résolus par `ColorTranslator`.
+* In-game : police Minecraft par défaut. Le Core formate avec les codes `&` et hexadécimaux
+  `&#RRGGBB` résolus par `ColorTranslator` ; Event, Minigames et Exploration en MiniMessage avec la
+  palette du thème (§6).
 
 ---
 
@@ -155,11 +153,11 @@ dans `public/src/input.css`.
 
 ## 6. Interface in-game
 
-Les menus d'inventaire du plugin sont **entièrement paramétrés dans `config.yml`**, pas codés en
+Les menus d'inventaire du Core sont **entièrement paramétrés dans `config.yml`**, pas codés en
 dur : emplacements (`menu.slots`), matériaux (`menu.materials`) et mises en page de lore
 (`menu.lore_layouts`).
 
-Conventions actuelles :
+Conventions du Core :
 
 * Zones d'objets déclarées en plages (`"10-16,19-25,28-34,37-43"`).
 * Navigation par flèches (`ARROW`), boutons de filtre invisibles (`STRUCTURE_VOID`).
@@ -167,6 +165,25 @@ Conventions actuelles :
 * Palette in-game : `&#7d97db` (bleu doux) pour les valeurs, `&#db7d7d` (rouge doux) pour les
   titres, `&#A2D149` (vert) pour les confirmations, `&c` pour les erreurs.
 * Petites capitales Unicode (`ᴘʀᴏɢʀès`, `ᴘᴏɪɴᴛs`) pour l'esthétique du serveur.
+
+Les trois plugins de l'événement partagent le thème de `le3-kit` : `theme.yml` du jar, surchargé
+par celui de l'édition (`plugins/LE3-Editions/<édition>/theme.yml`). Six rôles de couleur,
+nommés dans les messages MiniMessage (`<primary>`, `<accent>`…) :
+
+| Rôle | Défaut | Usage |
+| :--- | :--- | :--- |
+| `primary` | `#CAFFBF` | Ce qui a réussi |
+| `accent` | `#FFADAD` | Refus, erreur, danger |
+| `warn` | `#FFD6A5` | Ce qui change, commence ou finit |
+| `highlight` | `#FDFFB6` | Le mot qui compte dans la phrase |
+| `body` | `#F4F4F4` | Corps du texte |
+| `muted` | `#D3D3D3` | Aide, usage, détail |
+
+`small_caps: true` passe les messages en petites capitales (`SmallCaps`), et `prefixes` donne le
+préfixe de chaque plugin. Les mini-jeux partagent aussi un même cadre (sons, mort, couleurs
+d'équipe, salle d'attente) par les briques du toolkit. L'affichage permanent (tableau de score,
+liste des joueurs) passe par **TAB** et les placeholders (`%le3_*%`, `%le3event_*%`, `%le3mg_*%`),
+jamais par une sidebar codée dans un plugin.
 
 ---
 
@@ -176,10 +193,10 @@ Conventions actuelles :
   stockent des classes d'icônes en base (`categories.icon` avec `fa-comments` par défaut,
   `resourcelinks.icon` avec `fa-link`).
 * **Avatars joueurs** : `minotar.net/helm` - tête Minecraft à partir du `mc_uuid`, avec repli
-  `MHF_Steve` géré par un `onerror`. Aucun avatar Discord n'est utilisé côté site public.
-  Le service précédent, `mc-heads.net`, a été abandonné le 2026-09-17 : il répondait `200` avec
-  une tête Steve pour tous les profils, y compris ceux qui ont un skin. La réponse restant une
-  image valide, le repli `onerror` ne se déclenchait jamais et la panne était invisible.
+  `MHF_Steve` géré par un `onerror`, sur Main, Live et le bot joueurs. Aucun avatar Discord n'est
+  utilisé côté site public. `mc-heads.net` n'est plus utilisé : il répondait `200` avec une tête
+  Steve pour tous les profils, et le repli `onerror` ne se déclenchait jamais. Voir
+  [Snippets](./code-snippets).
 * **In-game** : caractères Unicode du resource pack, injectés via les placeholders
   `%img_teamN%`.
 
