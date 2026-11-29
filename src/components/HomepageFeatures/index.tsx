@@ -27,7 +27,7 @@ const FeatureList: FeatureItem[] = [
         Icon: FaServer,
         description: (
             <>
-                Plugin <b>Paper 26.2</b> en <b>Java 25</b>, MySQL pour la vérité, Redis pour le
+                Plugins <b>Paper 26.3</b> en <b>Java 25</b>, MySQL pour la vérité, Redis pour le
                 temps réel. Équipes synchronisées depuis le site, succès et points par équipe.
             </>
         ),
