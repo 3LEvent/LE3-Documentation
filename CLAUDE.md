@@ -72,7 +72,7 @@ restent en anglais.
 sinon. Le dépôt en compte zéro, c'est vérifiable :
 
 ```bash
-git grep -c '—' -- '*.md'
+git grep -c "$(printf '\342\200\224')" -- '*.md'   # le tiret cadratin, en octets
 ```
 
 ## Ce qui exige une question

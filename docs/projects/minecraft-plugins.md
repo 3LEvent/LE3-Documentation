@@ -460,7 +460,7 @@ Panel et du Live est perdue.
 ```yaml
 redis:
   enabled: false
-  uri: ""                # redis://:password@le3-redis:6379/0  (rediss:// pour TLS)
+  uri: ""                # redis://:motdepasse@<hôte>:6379/0  (rediss:// pour TLS)
 
   # Utilisés seulement si `uri` est vide.
   host: "127.0.0.1"
@@ -488,7 +488,7 @@ redis:
 que le `REDIS_URL` des trois applications web. Le schéma `rediss://` force TLS. La forme
 `redis://:motdepasse@hote` (sans nom d'utilisateur) est reconnue comme le `requirepass` habituel.
 
-:::danger[Cette valeur doit être identique sur les quatre services]
+:::danger[Cette valeur doit être identique sur les cinq services]
 Une divergence entre le `redis.uri` du plugin et le `REDIS_URL` des applications web ne produit
 **aucune erreur au démarrage**. Elle se manifeste par un panel vide en temps réel et un classement
 Live figé, des heures plus tard.
