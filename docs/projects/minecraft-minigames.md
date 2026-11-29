@@ -47,14 +47,14 @@ sequenceDiagram
     P->>P: synchronise les équipes, crée le match, phase VOTE
     P->>J: vote présent ou absent, 60 s
     alt majorité de présents
-        P->>M: phase MINIJEU, transfert natif
+        P->>M: phase MINIGAME, transfert natif
         J->>M: reconnexion
         M->>M: salle d'attente, puis manche 1
         M->>M: manches suivantes, intermission de 3 min
-        M->>M: résultats, crédit des points, phase OUVERT
+        M->>M: résultats, crédit des points, phase OPEN
         M->>P: retour des joueurs à leur dernière position
     else vote refusé
-        P->>P: match annulé, phase OUVERT
+        P->>P: match annulé, phase OPEN
     end
 ```
 
