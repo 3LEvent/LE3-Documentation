@@ -7,22 +7,21 @@ sidebar_position: 2
 L'automatisation est centralisée dans le dépôt **`LE3-Shared-Workflows`** : chaque projet appelle
 un moteur de build partagé plutôt que de redéfinir sa logique.
 
-:::note[Couverture complète]
-Les sept dépôts de code ont une CI. Les trois applications web et les deux bots Discord appellent
-le moteur partagé `node-engine.yml` (lint, tests, build, rapport de vulnérabilités) ; les
-applications web disposent en plus d'un workflow de déploiement continu, inerte tant que la
-variable `DEPLOY_ENABLED` n'est pas positionnée.
-`LE3-Documentation` a son propre `deploy.yml` vers GitHub Pages.
-:::
+Les neuf dépôts de code appellent un moteur partagé : les trois applications web et les deux bots
+Discord `node-engine.yml` (lint, tests, build, rapport de vulnérabilités), les quatre plugins
+`java-engine.yml`. Les applications web disposent en plus d'un workflow de déploiement, inerte tant
+que la variable `DEPLOY_ENABLED` n'est pas positionnée.
 
 | Dépôt | Workflows |
 | :--- | :--- |
 | `LE3-Web-Main`, `LE3-Web-Live`, `LE3-Web-Panel` | `build-verify.yml`, `deploy.yml` |
 | `LE3-Discord-Bot`, `LE3-Discord-Admin` | `build-verify.yml` |
 | `LE3-Plugin-Core` | `build-verify.yml`, `deploy-dev.yml`, `publish.yml`, `release.yml`, `security.yml` |
+| `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration` | `build-verify.yml`, `publish.yml`, `release.yml` |
+| `LE3-Editions` | `release.yml` (archive de chaque édition, sans build) |
 | `LE3-Documentation` | `deploy.yml` |
 | `LE3-Shared-Workflows` | `java-engine.yml`, `node-engine.yml` (moteurs, jamais déclenchés seuls) |
-| `.github` | aucun |
+| `.github`, `LE3-Wiki` | aucun |
 
 ---
 
@@ -37,7 +36,7 @@ gh api repos/3LEvent/LE3-Shared-Workflows/actions/permissions/access
 ```
 
 :::danger[C'est le dépôt partagé qui autorise, pas les appelants qui demandent]
-Rien n'est configuré côté appelant. Repasser ce réglage à `none` **casserait la CI des six
+Rien n'est configuré côté appelant. Repasser ce réglage à `none` **casserait la CI des neuf
 dépôts consommateurs d'un coup**, avec une erreur qui ressemble à un fichier manquant plutôt qu'à
 un refus de permission.
 :::
@@ -45,26 +44,28 @@ un refus de permission.
 :::caution[Les appelants pointent sur `@main`, une branche mobile]
 Un commit sur `LE3-Shared-Workflows` s'applique immédiatement partout, sans revue côté
 consommateur. Toute modification d'un moteur doit être traitée comme un changement en production
-sur six dépôts.
+sur neuf dépôts.
 :::
 
 ---
 
-## 2. Workflows du plugin Minecraft
+## 2. Workflows des plugins Minecraft
 
-Cinq workflows sont actifs dans `LE3-Plugin-Core`.
+### `LE3-Plugin-Core`
+
+Cinq workflows.
 
 | Fichier | Nom | Déclencheur | Effet |
 | :--- | :--- | :--- | :--- |
 | `build-verify.yml` | LE3-Plugin-Verify | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | Appelle `LE3-Shared-Workflows/.github/workflows/java-engine.yml@main` |
 | `deploy-dev.yml` | LE3-Plugin-Dev-Build | push `develop`, manuel | `mvn -B package`, JAR en artefact (rétention **7 jours**) |
 | `publish.yml` | LE3-Plugin-Publish | push `main`, manuel | `mvn -B deploy` vers GitHub Packages, puis resynchronise `develop` |
-| `release.yml` | LE3-Plugin-Release | tag `v*` | `mvn -B clean package`, checksums SHA-256, Release GitHub |
+| `release.yml` | LE3-Plugin-Release | push `main`, tag `v*`, manuel | `mvn -B clean package`, checksums SHA-256, Release GitHub (pré-release roulante sur `main`, stable sur un tag) |
 | `security.yml` | LE3-Security-Scan | push/PR `main`+`develop`, cron `25 4 * * 5`, manuel | Semgrep OSS + osv-scanner |
 
 Tous utilisent **JDK 25 Temurin** (`actions/setup-java`, épinglée par SHA) et un groupe de
-concurrence `${{ github.workflow }}-${{ github.ref }}` avec `cancel-in-progress: true`, pour ne pas
-empiler les builds sur des push successifs.
+concurrence `${{ github.workflow }}-${{ github.ref }}`, qui annule le build précédent sur des push
+successifs (sauf `publish.yml`, qui ne coupe jamais une publication en cours).
 
 ### Appel du moteur partagé
 
@@ -77,7 +78,9 @@ jobs:
     secrets: inherit
 ```
 
-`secrets: inherit` transmet les secrets disponibles sans les redéclarer localement.
+`secrets: inherit` transmet les secrets disponibles sans les redéclarer localement. Entrées du
+moteur : `java-version` (défaut `25`), `artifact-path` (défaut `target/*.jar`),
+`artifact-retention-days` (défaut 5).
 
 ### Build de développement à la demande
 
@@ -87,36 +90,51 @@ que le staff récupère depuis l'onglet Actions pour l'installer manuellement su
 
 ### Release
 
-`release.yml` se déclenche uniquement sur un tag `v*`. Il génère un `checksums.txt` (SHA-256) à
-côté du JAR et laisse `generate_release_notes: true` composer les notes par comparaison avec la
-version précédente.
+`release.yml` publie à chaque push sur `main` une pré-release roulante `build-<n>`, et sur un tag
+`v*` une release stable dont les notes sont générées par comparaison avec la version précédente.
+Il joint un `checksums.txt` (SHA-256) au JAR, et passe par le CLI `gh`, sans action tierce. Une
+release taguée n'est jamais annulée en cours de route.
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
+### `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration`
+
+| Fichier | Déclencheur | Effet |
+| :--- | :--- | :--- |
+| `build-verify.yml` | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | `java-engine.yml` avec l'`artifact-path` du module plugin (par exemple `minigames-plugin/target/*.jar`) et `packages: read` pour lire le Core et Event sur GitHub Packages |
+| `publish.yml` | push `main`, manuel | `mvn deploy` vers GitHub Packages, puis avance rapide de `develop` sur `main` (sans force) |
+| `release.yml` | push `main`, tag `v*`, manuel | Sur `main` : pré-release roulante `build-<n>` ; sur un tag : release stable. Un seul jar et son `checksums.txt` SHA-256 |
+
+`/releases/latest/download/<fichier>` pointe toujours la dernière release stable, jamais une
+pré-release.
+
+### `LE3-Editions`
+
+`release.yml`, sur un tag `v<n>-*` ou à la main : zippe chaque dossier d'édition (`v6.zip`), calcule
+les empreintes et attache le tout à une release. C'est l'archive à déposer dans
+`plugins/LE3-Editions/` de chaque serveur.
+
 ---
 
 ## 3. Synchronisation `main` → `develop`
 
-Un seul mécanisme : l'étape « Sync Develop with Main » de `publish.yml`, qui ne s'exécute
-qu'**après** une publication réussie.
+Sur `LE3-Plugin-Core`, un seul mécanisme : l'étape « Sync Develop with Main » de `publish.yml`,
+qui ne s'exécute qu'**après** une publication réussie.
 
-`sync-develop.yml` a été supprimé le 2026-08-01. Il faisait exactement la même chose, sur le
-même déclencheur : deux `git push --force` concurrents sur la même branche.
-
-:::danger[`develop` est écrasée à chaque publication]
+:::danger[`develop` du Core est écrasée à chaque publication]
 `publish.yml` exécute `git reset --hard origin/main` puis `git push --force` sur `develop`.
 Toute modification présente sur `develop` mais absente de `main` est **définitivement
 perdue**. Ne laissez jamais de travail non fusionné vivre sur `develop` : créez une branche
 `feat/`.
 :::
 
-Le secret `LE3_SYNC_TOKEN` a été supprimé en même temps : il n'avait plus de consommateur, et il
-n'avait jamais fonctionné comme documenté. Il n'existait que sur `LE3-Plugin-Template`, alors que
-`LE3-Plugin-Core` le référençait aussi ; le push réussissait grâce au jeton laissé par
-`actions/checkout`, pas grâce au PAT.
+Les trois autres plugins avancent `develop` par un simple push de `main` (avance rapide) : si
+`develop` a divergé, l'étape échoue au lieu d'écraser. Les applications web et les bots n'ont pas
+de synchronisation automatique : après une release par commit de merge,
+`git push origin origin/main:develop`. Le push utilise le jeton du workflow, aucun PAT.
 
 ---
 
@@ -125,9 +143,8 @@ n'avait jamais fonctionné comme documenté. Il n'existait que sur `LE3-Plugin-T
 `security.yml` exécute **Semgrep OSS** (jeux de règles `p/java` et `p/secrets`) et
 **osv-scanner** sur l'arbre de dépendances Maven résolu, donc transitives comprises.
 
-CodeQL a été retiré le 2026-08-01 : le *code scanning* exige GitHub Advanced Security,
-indisponible sur un dépôt privé en plan Free. Le workflow échouait à chaque exécution depuis
-des mois, y compris le cron hebdomadaire.
+CodeQL n'est pas utilisé : le *code scanning* exige GitHub Advanced Security, indisponible sur un
+dépôt privé en plan Free. `security.yml` n'existe que sur `LE3-Plugin-Core`.
 
 Aucune action tierce n'est utilisée : Semgrep est installé via `pipx`, osv-scanner depuis son
 binaire de release. Les résultats vont dans le résumé de job et dans un artefact conservé 30 jours.
@@ -150,9 +167,12 @@ ils posent un `::warning::` quand ils trouvent quelque chose.
 | :--- | :--- |
 | `feat/*`, `fix/*` | rien (la CI part de la PR) |
 | PR vers `develop`/`main` | `build-verify` + `security` |
-| `develop` | `build-verify`, `deploy-dev` (artefact), `security` |
-| `main` | `publish` (GitHub Packages, puis resync de `develop`), `security`, `deploy` si activé |
-| tag `v*` | `release` (Release GitHub + checksums) |
+| `develop` | `build-verify` ; sur le Core, `deploy-dev` (artefact) et `security` |
+| `main` | plugins : `publish` (GitHub Packages, puis remise à niveau de `develop`), `release` roulante, `security` sur le Core ; applications web : `deploy` si activé ; documentation : GitHub Pages |
+| tag `v*` | `release` stable (Release GitHub + checksums) ; sur `LE3-Editions`, tag `v<n>-*` |
+
+`build-verify.yml` ne tourne pas sur push `main` : un push direct sur `main` n'est vérifié par
+rien.
 
 :::danger[La CI ne bloque rien sur les dépôts privés]
 Le plan GitHub Free ne permet **aucune protection de branche ni aucun ruleset** sur un dépôt
@@ -163,9 +183,9 @@ un `push --force`. La CI affiche un état ; c'est la discipline qui l'applique. 
 
 ---
 
-## 6. CI des applications web
+## 6. CI des applications web et des bots
 
-Les trois applications appellent `node-engine.yml` depuis `LE3-Shared-Workflows` :
+Les trois applications et les deux bots appellent `node-engine.yml` depuis `LE3-Shared-Workflows` :
 
 ```yaml
 jobs:
@@ -189,15 +209,18 @@ tests, eux, sont bloquants.
 
 Chaque dépôt TypeScript exécute une suite **Vitest** : le test de contrat du bus d'événements,
 plus des tests unitaires ciblés (limiteur de débit, jeton Microsoft, calendrier, permissions,
-selon le dépôt). Le plugin exécute ses tests JUnit dans `java-engine.yml`.
+selon le dépôt). Les plugins exécutent leurs tests JUnit (et ArchUnit) dans `java-engine.yml`.
 
-### Déploiement continu
+### Déploiement
 
-Chaque application dispose d'un `deploy.yml` qui, sur push vers `main`, se connecte au
-serveur en SSH, met à jour le code, reconstruit l'image et redémarre le conteneur, puis
-vérifie qu'il tourne toujours 15 secondes plus tard.
+Les services Node sont réellement déployés par un script côté serveur, lancé par un cron toutes
+les cinq minutes : il suit `main`, construit et redémarre ce qui a changé, puis vérifie la santé
+du conteneur (pour les bots, qui n'exposent aucun port : conteneur stable depuis vingt secondes).
+Le bot d'administration peut aussi le déclencher (`/deploy run`).
 
-Le job est **inerte** tant que la variable de dépôt `DEPLOY_ENABLED` ne vaut pas `true`.
+Chaque application web dispose en outre d'un `deploy.yml` qui, sur push vers `main`, appelle ce
+même script par SSH. Le job est **inerte** tant que la variable de dépôt `DEPLOY_ENABLED` ne vaut
+pas `true`.
 
 ---
 
@@ -210,7 +233,7 @@ Le job est **inerte** tant que la variable de dépôt `DEPLOY_ENABLED` ne vaut p
    défaut du dépôt.
 3. **`concurrency` déclaré dans le workflow appelant**, pas dans le moteur : il doit porter sur la
    branche du dépôt appelant.
-4. **Aucune action tierce**, aucun secret en dur.
+4. **Aucune action tierce**, aucun secret en dur. Les releases passent par le CLI `gh`.
 5. **Cache de dépendances activé** (`cache: 'npm'`, `cache: maven`).
 6. **Résumé de job systématique**, pour qu'un run se lise sans ouvrir les logs.
 

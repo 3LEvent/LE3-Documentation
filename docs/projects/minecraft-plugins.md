@@ -670,7 +670,7 @@ Cinq workflows sont actifs dans le dépôt :
 | `build-verify.yml` | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | Appelle `LE3-Shared-Workflows/java-engine.yml@main` |
 | `deploy-dev.yml` | push `develop`, manuel | JAR de dev en artefact GitHub (rétention 7 jours) |
 | `publish.yml` | push `main`, manuel | `mvn deploy` vers GitHub Packages, puis resynchronise `develop` sur `main` |
-| `release.yml` | tag `v*` | Build de production, checksums SHA-256, Release GitHub |
+| `release.yml` | push `main`, tag `v*`, manuel | Build de production, checksums SHA-256, Release GitHub (pré-release roulante sur `main`, stable sur un tag) |
 | `security.yml` | push/PR `main`/`develop`, cron hebdomadaire, manuel | Semgrep OSS + osv-scanner |
 
 `LE3-Plugin-Event` (comme Minigames et Exploration) a `build-verify.yml`, `publish.yml` (GitHub
