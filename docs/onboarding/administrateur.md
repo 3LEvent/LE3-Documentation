@@ -18,7 +18,7 @@ détaillées vivent dans le dépôt d'organisation, en accès restreint.
 | Capacité | Portée |
 | :--- | :--- |
 | Attribuer et retirer les rôles du staff | Tout le monde, panel et Discord |
-| Ouvrir et fermer les inscriptions | Le site public |
+| Ouvrir et fermer la création automatique des comptes staff (`registrations_open`) | Le panel |
 | Basculer les sites en maintenance | Les visiteurs |
 | Consulter et modifier des données | La base de production |
 | Selon ton rôle exact, déclencher un déploiement | La production |
@@ -86,6 +86,6 @@ ton arrivée : signale-le, ne cherche pas à improviser la procédure.
 2. Tu ouvres le dossier `onboarding/` du dépôt d'organisation.
 3. Tu sais nommer la personne à prévenir avant une action irréversible.
 
-Le point 3 n'est pas rhétorique. Une bascule en maintenance, une fermeture d'inscriptions ou un
-déploiement se voient immédiatement par les joueurs. Aucune de ces actions ne se fait seul un
+Le point 3 n'est pas rhétorique. Une bascule en maintenance, un redémarrage du serveur de jeu ou
+un déploiement se voient immédiatement par les joueurs. Aucune de ces actions ne se fait seul un
 soir d'événement.
