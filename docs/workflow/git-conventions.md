@@ -4,9 +4,6 @@ sidebar_position: 1
 
 # Conventions Git
 
-L'organisation 3LEvent applique une stratégie de gestion de version stricte pour garantir la
-stabilité du code et la clarté de l'historique.
-
 :::danger[Aucune protection de branche n'est active sur les dépôts privés]
 Ce n'est pas un oubli : sur le plan GitHub Free, les *rulesets* et la protection de branche ne
 sont pas disponibles pour un dépôt privé. Rien n'empêche techniquement de pousser sur `main`, de
@@ -23,26 +20,29 @@ protection qui existe. Seul `LE3-Documentation`, public, dispose d'un ruleset.
 Deux branches permanentes, plus des branches de travail éphémères.
 
 ```text
-develop  ──┬─→  feat/ma-fonctionnalite  ──PR──→  develop  ──PR──→  main
-           │
-           └─→  fix/correctif-urgent    ──PR──→  main
+develop  ──→  feat/ma-fonctionnalite  ──PR (squash)──→  develop  ──PR release (merge)──→  main
 ```
 
-* **`main`** : code stable en production. Aucun commit direct. Un push y déclenche la publication
-  (GitHub Packages pour le plugin) et la resynchronisation de `develop`.
-* **`develop`** : branche d'intégration. Un push y déclenche un build de vérification et un
-  artefact de développement téléchargeable.
-* **Branches de travail** : créées à partir de `develop`, ou de `main` pour un correctif urgent,
-  fusionnées par Pull Request.
-* **`releases/*`, `hotfix/*`** : reconnues comme cibles de PR par la CI du plugin.
+* **`main`** : branche de release. Aucun commit direct. Un push y déclenche la publication
+  (GitHub Packages pour les plugins) et la remise à niveau de `develop`.
+* **`develop`** : branche de travail. Un push y déclenche un build de vérification (et, pour le
+  plugin Core, un artefact de développement téléchargeable).
+* **Branches de travail** : créées à partir de `develop`, fusionnées par Pull Request.
+* **`releases/*`, `hotfix/*`** : reconnues comme cibles de PR par la CI du plugin Core.
 
-`LE3-Shared-Workflows` et `.github` n'ont que `main`.
+`LE3-Shared-Workflows`, `.github` et `LE3-Wiki` n'ont que `main`. `LE3-Documentation` se
+travaille sur `main` (PR obligatoire, historique linéaire) ; sa `develop` n'est qu'une copie
+réalignée après chaque fusion.
 
-:::danger[`develop` est écrasée à chaque publication du plugin]
-Le workflow `publish.yml` exécute `git reset --hard origin/main` puis `git push --force`
-sur `develop` après chaque publication. **Tout travail présent sur `develop` et absent de `main`
-est définitivement perdu.** Ne travaillez jamais directement sur `develop` : créez toujours une
-branche `feat/`, `fix/`, etc.
+Avant de brancher, vérifiez que `develop` contient bien `main` :
+`git merge-base --is-ancestor origin/main origin/develop`.
+
+:::danger[`develop` du plugin Core est écrasée à chaque publication]
+Le `publish.yml` de `LE3-Plugin-Core` exécute `git reset --hard origin/main` puis
+`git push --force` sur `develop` après chaque publication. **Tout travail présent sur `develop`
+et absent de `main` est définitivement perdu.** Les plugins Event, Minigames et Exploration, eux,
+avancent `develop` en avance rapide sur `main`, sans force : l'étape échoue si `develop` a
+divergé. Dans tous les cas, ne travaillez jamais directement sur `develop`.
 :::
 
 ### Nommage des branches
@@ -75,7 +75,8 @@ type(périmètre): description courte en minuscules
 
 ### Périmètres usuels
 
-`core`, `live`, `panel`, `plugin`, `bus`, `auth`, `db`, `ui`, `infra`, `docs`, `deps`.
+`core`, `live`, `panel`, `plugin`, `bus`, `auth`, `db`, `ui`, `infra`, `docs`, `deps`, et pour
+les plugins de l'événement le domaine touché (`engine`, `games`, `kit`, `phase`, `arena`…).
 
 Le corps du commit explique le **pourquoi**, pas le **quoi** : le diff dit déjà quoi.
 
@@ -122,11 +123,16 @@ git push origin feat/ma-fonctionnalite
 
 ## 4. Règles de fusion
 
-* **Squash and Merge** : les commits de travail sont condensés en un seul commit propre.
+* **PR de travail vers `develop` en Squash and Merge** : les commits de travail sont condensés en
+  un seul commit propre. Les PR Dependabot ciblent aussi `develop`.
+* **Release `develop` → `main` par commit de merge** (applications web et bots), pour que
+  `develop` reste un ancêtre de `main` et se réaligne par avance rapide
+  (`git push origin origin/main:develop`). Sur les trois applications web, la suppression
+  automatique de la branche fusionnée est désactivée : elle supprimait `develop` à chaque release.
 * **Revue** : au moins une approbation avant fusion vers `main`.
 * **CI verte** : le build GitHub Actions doit être au vert. Rien ne l'impose techniquement, voir
   l'avertissement en tête de page.
-* **Nettoyage** : supprimez la branche immédiatement après la fusion.
+* **Nettoyage** : supprimez la branche de travail après la fusion, jamais `develop`.
 
 ---
 
@@ -138,15 +144,13 @@ git push origin feat/ma-fonctionnalite
 `LE3-Web-Live`, `LE3-Web-Panel` et `LE3-Discord-Admin`, plus une copie Java dans le plugin
 (`fr.le3event.core.redis.EcosystemEvent`).
 
-Si vous le modifiez, vous modifiez **les cinq**, copie Java comprise, dans la même PR, et vous
-incrémentez `CONTRACT_REVISION`.
-
-Ces copies ont déjà divergé une fois. La divergence n'a cassé aucun build : elle a simplement fait
-que les événements émis par le Panel étaient typés `unknown` par les deux autres services. Un test
-de contrat existe désormais dans chaque dépôt pour rendre l'écart visible.
+Si vous le modifiez, vous modifiez **les cinq**, copie Java comprise, dans la même série de PR,
+et vous incrémentez `CONTRACT_REVISION`. Une divergence ne casse aucun build à elle seule : un
+type inconnu est ignoré en silence. Le test de contrat de chaque dépôt rend l'écart visible.
 
 ```bash
-md5 repos/LE3-Web-*/backend/events/ecosystem-event.ts   # une seule empreinte attendue
+md5 repos/LE3-Web-{Main,Live,Panel}/backend/events/ecosystem-event.ts \
+    repos/LE3-Discord-Admin/backend/events/ecosystem-event.ts   # une seule empreinte attendue
 ```
 
 ### Trois secrets à ne jamais désynchroniser
@@ -155,7 +159,7 @@ md5 repos/LE3-Web-*/backend/events/ecosystem-event.ts   # une seule empreinte at
 | :--- | :--- |
 | `LE3_SESSION_SECRET` | `LE3-Web-Main` et `LE3-Web-Live` |
 | `LE3_PLUGIN_SECRET` ↔ `api.secret` | `LE3-Web-Main` et le plugin |
-| `REDIS_URL` ↔ `redis.uri` | les quatre services |
+| `REDIS_URL` ↔ `redis.uri` | Main, Live, Panel, Discord-Admin et le plugin Core |
 
 Une divergence **ne provoque aucune erreur au démarrage**. Elle se manifeste par des joueurs
 déconnectés en changeant de sous-domaine, une synchronisation d'équipes en `401`, ou un panel qui
