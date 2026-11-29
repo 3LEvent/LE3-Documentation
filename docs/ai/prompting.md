@@ -4,8 +4,8 @@ sidebar_position: 2
 
 # Méthode : formuler une demande utile
 
-La qualité d'une réponse dépend moins du modèle que de ce qu'on lui donne. Cette page décrit la
-méthode attendue sur 3LEvent, avec des exemples pris dans notre propre écosystème.
+La qualité d'une réponse dépend moins du modèle que de ce qu'on lui donne. Les exemples viennent
+de l'écosystème 3LEvent.
 
 ---
 
@@ -19,9 +19,9 @@ font la différence entre un résultat correct et un résultat exploitable.
 Décris **le problème observé**, pas la correction que tu as en tête. Une demande formulée comme
 une solution enferme l'agent dans ton hypothèse, y compris quand elle est fausse.
 
-> ❌ « Ajoute un `try/catch` autour de l'appel Redis dans le panel. »
+> À éviter : « Ajoute un `try/catch` autour de l'appel Redis dans le panel. »
 >
-> ✅ « Le panel affiche un classement vide en production alors que le plugin publie bien sur le
+> Préférer : « Le panel affiche un classement vide en production alors que le plugin publie bien sur le
 > bus. Trouve pourquoi et corrige. »
 
 La seconde formulation autorise l'agent à découvrir que le vrai problème est un `REDIS_URL`

@@ -8,9 +8,6 @@ sidebar_position: 4
 spécialisés, analyste, product manager, architecte, développeur, et des workflows de cadrage qui
 produisent des artefacts versionnés plutôt que des conversations.
 
-Cette page dit **quand il apporte quelque chose**, ce qui est plus utile que la liste de ses
-fonctionnalités.
-
 ---
 
 ## 1. Le principe
@@ -37,7 +34,7 @@ implémentation.
 Le mauvais usage le plus courant est de cadrer ce qui est déjà cadré. On obtient alors un
 document long qui n'apprend rien et qu'il faut quand même relire.
 
-## 3. Une installation, pas seize
+## 3. Une installation, pas une par dépôt
 
 BMAD est installé **au niveau du workspace**, pas dans chaque dépôt. C'est délibéré.
 

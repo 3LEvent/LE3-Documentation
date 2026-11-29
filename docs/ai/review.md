@@ -58,7 +58,7 @@ Elle ne remplace pas la relecture, elle en fixe le minimum.
 | Le lint passe-t-il ? | `npm run lint`, sans exception ajoutée pour faire taire une règle |
 | Chaque suppression est-elle justifiée ? | Y compris les commentaires supprimés |
 | Y a-t-il un secret dans le diff ? | Valeur, URL avec jeton, fichier `.env` |
-| Le contrat du bus est-il touché ? | Si oui, les quatre copies changent dans la même PR et `CONTRACT_REVISION` est incrémenté |
+| Le contrat du bus est-il touché ? | Si oui, les cinq copies (quatre TypeScript, une Java) changent dans la même série de PR et `CONTRACT_REVISION` est incrémenté |
 | Les conventions de commit sont-elles respectées ? | Conventional Commits, message en anglais |
 | La description de PR explique-t-elle le pourquoi ? | Le quoi se lit dans le diff, pas le pourquoi |
 
@@ -79,8 +79,8 @@ manifeste par un panel vide ou des sessions qui ne se propagent pas.
 agent ajoute spontanément un repli par défaut, ce qui transforme une panne visible en
 comportement dégradé silencieux. C'est explicitement interdit.
 
-**Les branches.** `develop` est écrasée à chaque publication du plugin par un `reset --hard`
-suivi d'un `push --force`. Tout travail qui n'est que sur `develop` est perdu.
+**Les branches.** La `develop` de `LE3-Plugin-Core` est écrasée à chaque publication par un
+`reset --hard` suivi d'un `push --force`. Tout travail qui n'est que sur `develop` y est perdu.
 
 ## 4. Les opérations destructives
 
