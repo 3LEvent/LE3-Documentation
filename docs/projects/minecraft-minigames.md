@@ -144,8 +144,9 @@ Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 | `seekers` | Blend In | Une équipe traque, les autres se cachent déguisées en blocs. Jamais plus de manches que d'équipes présentes (`GameSpec.oneRoundPerTeam()`), pour que chaque équipe traque une fois |
 | `quickfire` | Quickfire | Trois épreuves de réflexes en solo, une par manche, chacune en rondes courtes jusqu'au dernier debout : NIA Says (n'obéir qu'aux ordres précédés de « NIA dit », trois cœurs), Wall Crash (passer par les trous de murs qui avancent) et Beat Drop (rejoindre la couleur appelée avant que le reste du sol tombe). Noté sur la moyenne par joueur des points de survie |
 | `cutoff` | Cutoff | Course de parkour en cinq étapes sur un parcours tiré d'une graine : seuls les 75 % premiers arrivés passent à l'étape suivante, la dernière n'a qu'une place. Trois courses par manche, plus dures de manche en manche, plateformes mobiles à la troisième. Une chute ramène au début de l'étape ; les coupés regardent depuis un balcon |
+| `square_off` | Square Off | Tournoi en duel d'une heure, compté comme une seule manche : chaque équipe affronte toutes les autres, jusqu'à quatre matchs en même temps, en deux manches gagnantes et à nombre égal (banc tournant). Au centre, un morpion géant : trois cases de sa laine en ligne, tenues 3 s, gagnent la manche. Score : manches gagnées par match joué |
 
-Les onze jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
+Les douze jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
 jeu** : trois manches de 20 minutes en référence, deux de 30 minutes pour Balls Of Steel et Last
 Island, huit courtes pour Blend In. Quand l'édition ne nomme pas
 de carte construite, `hunger_games` et `seekers` génèrent un village symétrique de maisons vanilla
