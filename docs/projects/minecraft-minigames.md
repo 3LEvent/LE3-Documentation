@@ -142,8 +142,11 @@ Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 | `workshop` | Blueprint Rush | Chaque équipe reproduit un modèle sur sa parcelle, avec une palette comptée. La note est la part des positions correctes, orientation comprise |
 | `hunger_games` | Last Island | Survie sur une carte construite ou un village généré, plan de loot fixe, bordure qui se referme. Un kill ne rapporte rien : ce qui compte est de rester debout |
 | `seekers` | Blend In | Une équipe traque, les autres se cachent déguisées en blocs. Jamais plus de manches que d'équipes présentes (`GameSpec.oneRoundPerTeam()`), pour que chaque équipe traque une fois |
+| `quickfire` | Quickfire | Trois épreuves de réflexes en solo, une par manche, chacune en rondes courtes jusqu'au dernier debout : NIA Says (n'obéir qu'aux ordres précédés de « NIA dit », trois cœurs), Wall Crash (passer par les trous de murs qui avancent) et Beat Drop (rejoindre la couleur appelée avant que le reste du sol tombe). Noté sur la moyenne par joueur des points de survie |
 
-Les neuf jeux du roster sont livrés, `manual` restant derrière eux. Quand l'édition ne nomme pas
+Les dix jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
+jeu** : trois manches de 20 minutes en référence, deux de 30 minutes pour Balls Of Steel et Last
+Island, huit courtes pour Blend In. Quand l'édition ne nomme pas
 de carte construite, `hunger_games` et `seekers` génèrent un village symétrique de maisons vanilla
 (modèles `.schem` dans `LE3-Editions/v6/minigames/models/village/`). `workshop` lit ses modèles
 dans `LE3-Editions/v6/minigames/models/`. Une manche dont la carte ou le modèle manque n'a pas
