@@ -199,6 +199,24 @@ manche continue sans arène et la console dit pourquoi.
 Pour préparer une carte : la construire dans un monde normal, arrêter le serveur, renommer son
 dossier en `le3_template_<nom>`, et le retirer de la liste des mondes chargés.
 
+### Les décors
+
+Chaque arène générée reçoit le décor de l'édition, façon MCC : `scenery.model` dans
+`LE3-Editions/<édition>/minigames/games/<jeu>.yml` nomme un `.schem` de `minigames/models/`, que le
+moteur pose avant les blocs du jeu. Le modèle porte son ancrage, au format WorldEdit : le centre de
+l'arène, à la hauteur du sol. Il tombe donc au même endroit, qu'il soit posé par le plugin ou collé
+à la main par WorldEdit. Une carte construite (ci-dessus) ne reçoit jamais de décor.
+
+Les jeux qui jouent en copies côte à côte ont **une arène fermée par copie** :
+- les duels de Square Off et Blast Off ;
+- une copie par équipe pour Order Up, Hold the Line et Last Grain ;
+- les bases de Core Breakers.
+
+Le jeu déclare le centre de chaque copie (`ArenaBuilder.sceneryAt`) et `scenery.models` donne
+plusieurs décors, posés à tour de rôle. Un fichier absent laisse l'arène nue, avec un avertissement
+en console. Les décors de la V6 sont fabriqués par script et ne se retouchent pas à la main : un
+décor ne doit rien offrir qu'un joueur puisse atteindre d'un saut depuis la zone de jeu.
+
 ### Placeholders (`le3mg`)
 
 Expansion PlaceholderAPI `le3mg`, faite pour TAB : communs (`game_name`, `variant`, `phase`,
