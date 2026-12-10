@@ -146,8 +146,11 @@ Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 | `cutoff` | Cutoff | Course de parkour en cinq étapes sur un parcours tiré d'une graine : seuls les 75 % premiers arrivés passent à l'étape suivante, la dernière n'a qu'une place. Trois courses par manche, plus dures de manche en manche, plateformes mobiles à la troisième. Une chute ramène au début de l'étape ; les coupés regardent depuis un balcon |
 | `square_off` | Square Off | Tournoi en duel d'une heure, compté comme une seule manche : chaque équipe affronte toutes les autres, jusqu'à quatre matchs en même temps, en deux manches gagnantes et à nombre égal (banc tournant). Au centre, un morpion géant : trois cases de sa laine en ligne, tenues 3 s, gagnent la manche. Score : manches gagnées par match joué |
 | `blast_off` | Blast Off | Le même tournoi en duel, sur deux îles face à face : chacun reçoit un mouton toutes les 10 s, le même pour tous dans une rotation fixe, et le lance sur l'île adverse, où il creuse, attire, gèle, perce ou repousse. Le vol et les effets sont ceux du plugin, jamais une explosion vanilla. Le vide élimine jusqu'à la manche suivante |
+| `order_up` | Order Up | Un atelier par équipe : des commandes écrites d'avance, les mêmes pour tous, à fabriquer avec les outils du jeu et à livrer au comptoir avant leur délai. Coup de feu, panne des fourneaux, banquet. Score : taux de service |
+| `hold_the_line` | Hold the Line | Un fort par équipe : des vagues de créatures écrites d'avance, une par minute, rongent le fragment. Toutes les trois vagues, une relâche où l'équipe vote une amélioration avec ses pieds. Score : santé moyenne du fragment |
+| `last_grain` | Last Grain | Un temple par équipe, tiré d'une graine : prendre les fragments sur leurs socles (les gardiens se réveillent) et les déposer à l'autel avant que les niveaux se ferment, le plus profond d'abord. Score : valeur déposée |
 
-Les treize jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
+Les seize jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
 jeu** : trois manches de 20 minutes en référence, deux de 30 minutes pour Balls Of Steel et Last
 Island, huit courtes pour Blend In. Quand l'édition ne nomme pas
 de carte construite, `hunger_games` et `seekers` génèrent un village symétrique de maisons vanilla
