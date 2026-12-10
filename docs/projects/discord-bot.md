@@ -55,11 +55,16 @@ toutes les commandes sont limitées au serveur.
 `/ticket open`. Les types de demande reprennent les cas de la page « Problèmes et tickets » du
 wiki joueur, avec pour chacun ce que le staff doit recevoir. À la fermeture, confirmée par une
 fenêtre avec raison facultative, l'historique est archivé dans le salon des transcripts et envoyé
-en message privé à l'auteur, puis le salon est supprimé.
+en message privé à l'auteur, puis le salon est supprimé quelques secondes plus tard. Ce délai ne
+tient qu'à un minuteur : si le bot redémarre entre-temps, le salon reste. Au démarrage,
+`sweepClosedTicketChannels` supprime donc les salons des tickets fermés restés orphelins ; le champ
+`channel_deleted_at` du ticket dit si son salon a bien disparu. Un ticket dont le salon a été
+supprimé à la main est fermé automatiquement.
 
 **Salons vocaux.** Rejoindre le salon relais crée un salon privé fermé, confié au membre, avec un
 panneau : ouvrir ou fermer, inviter ou retirer des membres, places, nom. Quand le propriétaire part,
-le salon passe à un membre encore présent ; vide, il est supprimé. Au démarrage, le bot rattrape
+le salon passe à un membre encore présent, et l'ancien propriétaire perd ses droits dessus ;
+vide, il est supprimé. Au démarrage, le bot rattrape
 ce qui s'est passé pendant son absence.
 
 Les permissions sont exprimées dans `config.json` (`permissions`), une clé par usage (`verify`,

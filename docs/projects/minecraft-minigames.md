@@ -120,7 +120,9 @@ Les règles qui suivent valent pour tous les jeux, et le moteur les applique, pa
 
 Permissions : `le3minigames.vote` (tous), `le3minigames.launch` (lancement et contrôle du vote),
 `le3minigames.admin` (contrôle du match, reprise, tests), `le3minigames.admin.correct`
-(`/mg adjust`, qui touche le classement général), toutes `op` sauf la première.
+(`/mg adjust`, qui touche le classement général), toutes `op` sauf la première. Dans
+`plugin.yml`, la commande `/mg` exige elle-même `le3minigames.launch` : toute sous-commande de
+`/mg` la demande d'abord, puis la sienne.
 
 Les manches de test et d'échauffement ne publient rien sur le bus et ne créditent rien.
 
@@ -160,6 +162,13 @@ de carte construite, `hunger_games` et `seekers` génèrent un village symétriq
 dans `LE3-Editions/v6/minigames/models/`. Une manche dont la carte ou le modèle manque n'a pas
 d'arène, et le jeu le dit avec le nom qu'il a cherché. La sélection jouable d'une édition vit dans
 `LE3-Editions/<édition>/minigames/selection.yml` : `/mg launch` refuse un jeu absent de cette liste.
+
+Core Breakers et Food Chain changent d'adversaires à chaque manche (`OpponentCycle.forRound`, module
+`minigames-rules`). Avec huit ou sept équipes, les trois manches suivent les ordres écrits du
+catalogue, choisis pour que personne ne retrouve deux fois le même adversaire ; au-delà de la
+troisième manche, le cycle reprend au premier ordre. Pour un autre nombre d'équipes, la manche `r`
+parcourt les places de `r` en `r` quand ce pas passe par toutes les équipes, et garde l'ordre du
+match sinon : à six équipes ou moins, une paire finit de toute façon par revenir.
 
 ### Ce que ces jeux ont en commun
 
@@ -217,11 +226,32 @@ plusieurs décors, posés à tour de rôle. Un fichier absent laisse l'arène nu
 en console. Les décors de la V6 sont fabriqués par script et ne se retouchent pas à la main : un
 décor ne doit rien offrir qu'un joueur puisse atteindre d'un saut depuis la zone de jeu.
 
+### Les écrans d'intro
+
+Avant chaque manche, la salle d'attente affiche les diapositives du jeu en plein écran : des
+glyphes de la police `le3:intro` envoyés en titre, l'un après l'autre. La carte du jeu dans le chat
+reste affichée dans tous les cas. La police et ses images vivent dans le pack ItemsAdder de
+l'édition (`LE3-Editions/<édition>/itemsadder/contents/le3/`, `font/intro.json` et
+`textures/intro/`). La clé `intro.pack` du `config.yml` dit qui envoie ce pack :
+
+| Valeur | Effet |
+| :--- | :--- |
+| `itemsadder` (défaut du jar) | Le pack d'ItemsAdder du serveur, envoyé par ItemsAdder à la connexion. Le plugin n'envoie rien et montre les diapositives à qui a chargé un pack (`IntroSlides.loadedAlready`, puisque l'événement de chargement est passé bien avant le match) |
+| `url` | Le plugin propose lui-même le zip de `intro.pack_url`, vérifié par `intro.pack_sha1` (40 caractères hexadécimaux). Sans URL ou avec une empreinte invalide, aucune diapositive |
+| `none` | Pas de diaporama |
+
+Une valeur inconnue coupe le diaporama plutôt que d'arrêter le plugin. Un `config.yml` écrit avant
+cette clé, qui ne la contient donc pas, reste en `url` s'il renseigne `pack_url`, et passe en
+`itemsadder` sinon. Un joueur qui a refusé le pack, ou ne l'a pas fini de charger, ne voit rien
+plutôt que des carrés.
+
 ### Placeholders (`le3mg`)
 
 Expansion PlaceholderAPI `le3mg`, faite pour TAB : communs (`game_name`, `variant`, `phase`,
 `next`, `next_in`), classement en direct de la manche (`live_<n>_name`, `live_<n>_score`,
-`live_<n>_color`, fourni par `RoundLogic.liveScores`), équipe du joueur (`team_*`), et données
+`live_<n>_color`, fourni par `RoundLogic.liveScores`), équipe du joueur (`team_*`), dernier
+classement (`rank` et `award` pour l'équipe du joueur, `rank_<n>_name` et `rank_<n>_award` pour la
+`n`-ième place ; une position non numérique ne renvoie rien), et données
 propres à chaque jeu (`g_<clé>`, fournies par `RoundLogic.placeholders`). Aucune sidebar n'est
 dessinée par le plugin.
 

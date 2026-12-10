@@ -45,6 +45,11 @@ cookie: {
 passant d'un sous-domaine à l'autre, sans la moindre erreur au démarrage.
 :::
 
+À la déconnexion et à la suppression du compte, Main efface le cookie avec les attributs de sa
+pose (`clearSessionCookie`, `backend/utils/session-cookie.ts` : domaine `LE3_COOKIE_DOMAIN`, chemin
+`/`). Un `clearCookie` sans le même domaine viserait un autre cookie : le navigateur garderait le
+vrai, et le joueur resterait connecté côté navigateur jusqu'à expiration.
+
 Un middleware d'hydratation recopie `req.session.user` dans `req.user` sur chaque requête, de sorte
 que les contrôleurs n'aient jamais à connaître la mécanique de session.
 

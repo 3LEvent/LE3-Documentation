@@ -303,9 +303,11 @@ qui protège d'un double crédit après un crash.
 `achievements.yml` et non de la base. Modifier un seuil dans le YAML ne recalcule donc **pas**
 rétroactivement les lignes déjà écrites.
 
-Les quatre premières tables sont exactement celles reproduites par `scripts/mysql-init.sql` du
-panel pour le développement local, et celles autorisées par la liste blanche `EDITABLE_TABLES` de
-l'éditeur. `point_awards`, `team_roster_snapshot` et `team_overrides` n'y figurent pas, volontairement :
+Les quatre premières tables sont exactement celles reproduites avec des données par
+`scripts/mysql-init.sql` du panel pour le développement local, et celles autorisées par la liste
+blanche `EDITABLE_TABLES` de l'éditeur. Le même script crée `point_awards` vide, pour la page
+mini-jeux. `point_awards`, `team_roster_snapshot` et `team_overrides` ne figurent pas dans la liste
+blanche, volontairement :
 un journal et une sauvegarde ne s'éditent pas, et une affectation se fait par commande. Les tables
 des autres plugins n'y figurent pas non plus.
 

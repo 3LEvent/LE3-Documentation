@@ -40,7 +40,7 @@ avec le site web. Il ne décide jamais d'une phase et ne déplace aucun joueur.
 | `paper-api` `26.3.build.263-stable` | `provided` | API serveur |
 | `HikariCP` 7.1.0 | `compile` (shadée) | Pool de connexions SQL |
 | `mysql-connector-j` 26.10.0 | `compile` (shadée) | Pilote MySQL |
-| `jedis` 7.5.3 | `compile` (shadée) | Client Redis : cache partagé et bus d'événements |
+| `jedis` 8.1.0 | `compile` (shadée) | Client Redis : cache partagé et bus d'événements, en RESP2 comme les applications web |
 | `PlaceholderAPI` 2.12.3 | `provided` | Expansion `%le3_*%` |
 | `LuckPerms` 5.5 | `provided` | Groupes, préfixes et permissions d'équipe (dépendance **obligatoire**, `depend`) |
 | `VaultAPI` 1.7.1 | `provided` | Économie (récompenses `money`) |
@@ -613,7 +613,7 @@ Formes complètes :
 /achievement add  <equipe> <id> <montant>       # ajoute de la progression
 /achievement set  <equipe> <id> <montant>       # fixe la progression (révoque si en dessous du seuil)
 /le3core reload                                 # recharge config, succès, data.yml, roster, caches
-/le3core days <n>                               # change le jour d'événement courant
+/le3core days <n>                               # change le jour d'événement courant (n >= 1)
 /le3core status                                 # jour, succès chargés, état BDD, version
 /le3core sync                                   # resynchronise les équipes depuis le site
 /le3core hidescores                             # bascule le mode glitch des scores
@@ -740,7 +740,7 @@ Colonne vertébrale de l'événement, sur les deux serveurs. Projet Maven multi-
 
 Minigames et Exploration reçoivent `le3-kit` et `le3-event-api` en `provided` : une seule copie
 des classes tourne, celle du jar d'Event. Les trois plugins résolvent le Core depuis GitHub
-Packages (`packages: read` en CI, jeton `read:packages` dans `~/.m2/settings.xml` en local).
+Packages (`packages: read` et secret `LE3_PACKAGES_READ_TOKEN` en CI, jeton `read:packages` dans `~/.m2/settings.xml` en local).
 Dépendance obligatoire : `LE3CorePlugin` ; optionnelles : PlaceholderAPI, ItemsAdder,
 DecentHolograms, TAB, Multiverse-Core, Essentials.
 
@@ -788,6 +788,14 @@ Le contenu d'édition est lu dans `plugins/LE3-Editions/<slug>/` sur chaque serv
 (palette et préfixes) et `messages/event.yml` surchargent clé par clé ceux du jar, comme
 `mappings.yml` du serveur surcharge celui du jar.
 
+Une clé de `mappings.yml` vaut `minecraft:<material>` ou `itemsadder:<namespace>:<id>`. La seconde
+forme passe par `ItemsAdderItems` (`le3-kit`, `platform/`), un pont par réflexion vers l'API
+d'ItemsAdder que `LE3EventPlugin` détecte au chargement (`ItemsAdderItems.detect()`) et passe à
+`Platform.load` : le kit compile et tourne sans ItemsAdder. Sans ItemsAdder sur le serveur, une
+clé `itemsadder:` arrête le démarrage avec la liste des erreurs. ItemsAdder charge ses items après
+le démarrage : tant que son registre n'est pas prêt, l'existence de l'item n'est pas vérifiée, et
+un item inconnu échoue à l'usage en nommant sa clé.
+
 ### Commandes
 
 | Commande | Permission | Effet |
@@ -799,7 +807,9 @@ Le contenu d'édition est lu dans `plugins/LE3-Editions/<slug>/` sur chaque serv
 | `/event edition <slug>` | `le3event.edition` | Change l'édition active ; refusé si le dossier manque ici ou sur une instance vivante |
 | `/event access allow\|deny <joueur> [raison]`, `remove <joueur>`, `list`, `mode [<mode>]` | `le3event.access` | Invités, exclusions et mode d'accès |
 
-Toutes les permissions sont `op` par défaut.
+Toutes les permissions sont `op` par défaut. `/event` lui-même n'exige aucune permission dans
+`plugin.yml` : chaque sous-commande vérifie la sienne, et l'autocomplétion ne propose que les
+sous-commandes permises à l'émetteur (`access mode` compris).
 
 ### Placeholders (`le3event`)
 

@@ -14,7 +14,7 @@ la même stack, les mêmes conventions et la même chaîne de build. Leurs spéc
 
 | Composant | Choix | Version |
 | :--- | :--- | :--- |
-| Runtime | Node.js | `>=20` (Docker : `node:22-slim`) |
+| Runtime | Node.js | `>=22.12.0` (Docker : `node:22-slim`) |
 | Langage | TypeScript strict, **ESM natif** (`"type": "module"`) | `6.0.x` |
 | Serveur | Express | `5.x` |
 | Base de données | MongoDB / Mongoose | `9.x` |
@@ -115,14 +115,14 @@ Identiques dans les trois dépôts :
 | `npm run build:backend` | `tsc -p backend/tsconfig.json` |
 | `npm run build:frontend` | `tsc -p public/tsconfig.json` |
 | `npm run build:css` | Tailwind minifié vers `public/css/style.css` |
-| `npm run copy-assets` | Copie HTML/CSS/images/polices vers `dist/` via `copyfiles` |
+| `npm run copy-assets` | `node scripts/copy-assets.mjs` : copie HTML/CSS/images/polices vers `dist/` en gardant leur chemin, Node seul, sans dépendance |
 | `npm run build` | `clean` + backend + frontend + css + assets |
 | `npm start` | `node --env-file=.env dist/backend/server.js` |
 | `npm run lint` | `eslint backend` |
 | `npm test` · `npm run test:watch` | Suite Vitest |
 
 Le panel ajoute `npm run docker:up`, `docker:down` et `seed:dev` pour son environnement local, et
-`seed:links` (liens de ressources du staff). Son `copy-assets` copie aussi les `.yml`
+`seed:links` (liens de ressources du staff). Son `scripts/copy-assets.mjs` copie aussi les `.yml`
 (`backend/config/achievements.yml`).
 
 ---

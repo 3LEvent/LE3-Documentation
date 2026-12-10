@@ -29,10 +29,17 @@ de l'édition au plugin d'événement.
 | `objectives` | Épreuves réutilisables, contrat par item avec BeautyQuests ; progression dans `objective_progress` |
 | `mobs` | `MobSummoner` : les épreuves et les modules demandent leurs monstres sans savoir qui les fait apparaître |
 | `bosses` | Seule porte vers MythicMobs (règle d'architecture R8, vérifiée par un test) |
-| `tracking` | L'item qui mène aux boss et aux points de repère |
+| `tracking` | L'item qui mène aux boss et aux points de repère ; hologrammes des points de repère (`WaypointMarkers`) |
 | `commands` | `/exploration` |
 
-Les drapeaux d'équipe posés par les modules vivent dans `exploration_flags`.
+Les drapeaux d'équipe posés par les modules vivent dans `exploration_flags`. Un point de repère
+découvert y est enregistré comme le drapeau `waypoint.<id>` de l'équipe : les découvertes sont
+relues depuis ces drapeaux à chaque chargement du contenu, au démarrage et après
+`/exploration reload`.
+
+Les hologrammes des points de repère qui en demandent un sont des `TextDisplay` jamais enregistrés
+avec le monde : un chunk déchargé emporte le sien, recréé quand le chunk se recharge. Un
+redémarrage ou un rechargement ne laisse donc aucun hologramme orphelin.
 
 ---
 
@@ -138,8 +145,9 @@ sienne si l'équipe en décide une, et elle arrivera comme un module de plus.
 
 ## 6. Commandes
 
-Permissions : `le3exploration.admin` (contrôle) et `le3exploration.reward` (récompenses, appelées
-par BeautyQuests depuis la console), `op` par défaut.
+Permission unique : `le3exploration.admin`, `op` par défaut, exigée par `/exploration` dans
+`plugin.yml`. Les récompenses (`tracker give`, `grant`) sont appelées par BeautyQuests depuis la
+console, qui la possède.
 
 | Commande | Effet |
 | :--- | :--- |

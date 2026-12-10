@@ -48,7 +48,7 @@ dossiers.
 
 | Composant | Technologie | Version |
 | :--- | :--- | :--- |
-| **Runtime** | Node.js | `>=20` sur les applications web, `>=22` sur les deux bots ; images Docker en `node:22-slim` |
+| **Runtime** | Node.js | `>=22.12.0` sur les trois applications web et les deux bots ; images Docker en `node:22-slim` |
 | **Langage** | TypeScript strict, ESM natif | `6.0.x` |
 | **Serveur HTTP** | Express | `5.x` |
 | **Base de données** | MongoDB via Mongoose | `9.x` |
@@ -57,7 +57,7 @@ dossiers.
 | **Styles** | Tailwind CSS (CLI, directive `@theme`) | `4.x` |
 | **Tests** | Vitest `5.x`, JUnit 5 | un test de contrat du bus dans chaque dépôt TypeScript et dans le plugin Core, plus des tests unitaires ; règles d'architecture ArchUnit dans les trois plugins de l'événement |
 | **Plugins Minecraft** | Java + Paper API | Java 25, Paper `26.3.build.263-stable` |
-| **Client Redis du plugin Core** | Jedis (shadé et relocalisé) | `7.5.3` |
+| **Client Redis du plugin Core** | Jedis (shadé et relocalisé), protocole RESP2 imposé | `8.1.0` |
 | **Build des plugins** | Maven (shade + fmt-maven-plugin), multi-modules pour Event et Minigames | - |
 | **Exécution** | Docker pour les services Node, Pelican (Pterodactyl) pour les serveurs Minecraft | - |
 

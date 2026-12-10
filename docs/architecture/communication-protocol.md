@@ -259,8 +259,13 @@ Réponse `202 Accepted` :
 }
 ```
 
-Codes d'erreur : `401` (secret invalide ou absent), `422` (forme courte sans `type` chaîne),
-`503` (bus indisponible).
+Seuls les types du contrat passent : un `type` absent de `EventTypes` (ensemble
+`KNOWN_EVENT_TYPES` de `plugin-event-controller.ts`) est refusé, qu'il arrive dans une enveloppe
+complète ou dans la forme courte. Le secret du plugin ne permet donc pas de publier un message
+arbitraire sur le bus partagé.
+
+Codes d'erreur : `401` (secret invalide ou absent), `422` (forme courte sans `type` chaîne, ou
+type inconnu du contrat), `503` (bus indisponible).
 
 ---
 

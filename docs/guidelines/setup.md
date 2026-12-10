@@ -94,8 +94,9 @@ npm run docker:down   # arrêt (-v pour effacer les volumes)
 
 MySQL est exposé sur le port **3307** côté hôte pour éviter tout conflit avec une instance locale,
 et initialisé par `scripts/mysql-init.sql` qui reproduit le schéma du plugin avec des données de
-démonstration. Seules les quatre tables éditables du Core y sont ; les plugins créent les leurs
-au démarrage.
+démonstration pour les quatre tables éditables du Core. Il crée aussi, vides, trois tables des
+mini-jeux (`minigame_matches`, `minigame_round_results`, `minigame_absences`) et `point_awards`,
+pour la page mini-jeux du panel ; les plugins créent les autres au démarrage.
 
 Pointez ensuite les `.env` des autres applications sur ces mêmes instances.
 
