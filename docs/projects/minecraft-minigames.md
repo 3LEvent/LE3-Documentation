@@ -149,8 +149,10 @@ Les identifiants ne changent pas ; les noms affichés suivent le style MCC.
 | `order_up` | Order Up | Un atelier par équipe : des commandes écrites d'avance, les mêmes pour tous, à fabriquer avec les outils du jeu et à livrer au comptoir avant leur délai. Coup de feu, panne des fourneaux, banquet. Score : taux de service |
 | `hold_the_line` | Hold the Line | Un fort par équipe : des vagues de créatures écrites d'avance, une par minute, rongent le fragment. Toutes les trois vagues, une relâche où l'équipe vote une amélioration avec ses pieds. Score : santé moyenne du fragment |
 | `last_grain` | Last Grain | Un temple par équipe, tiré d'une graine : prendre les fragments sur leurs socles (les gardiens se réveillent) et les déposer à l'autel avant que les niveaux se ferment, le plus profond d'abord. Score : valeur déposée |
+| `magma_rise` | Magma Rise | Un pilier par équipe autour d'un pilier central plus riche : la lave monte à heure fixe, un bloc posé pourrit au bout de 30 s, il faut miner encore pour rester en haut. Deux rondes par manche, notées comme Frost Fall |
+| `claim_card` | Claim Card | Un carton de 25 défis dans un monde vanilla préparé par le staff : chaque case a un podium au lieu d'un verrouillage, une ligne complète rapporte plus. Le carton se lit sur une carte tenue en main |
 
-Les seize jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
+Les dix-huit jeux du roster sont livrés, `manual` restant derrière eux. Chaque jeu dure **une heure de
 jeu** : trois manches de 20 minutes en référence, deux de 30 minutes pour Balls Of Steel et Last
 Island, huit courtes pour Blend In. Quand l'édition ne nomme pas
 de carte construite, `hunger_games` et `seekers` génèrent un village symétrique de maisons vanilla
