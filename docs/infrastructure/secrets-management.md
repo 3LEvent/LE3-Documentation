@@ -209,16 +209,19 @@ if (isBlank(dbName) || isBlank(username) || isBlank(password)) {
 
 ## 8. GitHub Secrets
 
-**Aucun secret d'organisation.** Un seul secret de dépôt, dans les trois plugins de l'événement :
+**Aucun secret d'organisation.** Un seul secret de dépôt, dans cinq plugins :
 
 | Secret | Dépôts | Usage |
 | :--- | :--- | :--- |
 | `GITHUB_TOKEN` | tous | Fourni automatiquement, publication sur GitHub Packages |
-| `LE3_PACKAGES_READ_TOKEN` | `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration` | Jeton en lecture des paquets, pour résoudre les artefacts des autres plugins dans `publish.yml` et `release.yml` |
+| `LE3_PACKAGES_READ_TOKEN` | `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration`, `LE3-Plugin-Effects`, `LE3-Plugin-Cosmetics` | Jeton personnel en lecture des paquets, pour résoudre les artefacts des autres plugins : dans `build-verify.yml` (lu par `java-engine.yml` via `secrets: inherit`), `release.yml` et, pour les trois premiers, `publish.yml` |
 
 Sur le plan Free, un secret d'organisation n'est pas transmis aux dépôts privés : le jeton est
-donc déclaré dépôt par dépôt. `build-verify.yml` n'en a pas besoin (permission `packages: read` du
-jeton du workflow).
+donc déclaré dépôt par dépôt. Le jeton du workflow ne suffit pas, même avec `packages: read` : un
+paquet Maven de GitHub est lié à son dépôt, et le jeton d'un autre dépôt reçoit une 404. Les
+exécutions déclenchées par Dependabot ne lisent que les secrets Dependabot : le même jeton y est
+posé une seconde fois (`gh secret set LE3_PACKAGES_READ_TOKEN --app dependabot`), sans quoi la CI
+des PR Dependabot échoue sur le paquet du Core.
 
 Les workflows s'exécutent avec des permissions restreintes, élargies explicitement au cas par
 cas (`contents: write`, `packages: write`).

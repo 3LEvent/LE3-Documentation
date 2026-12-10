@@ -81,7 +81,25 @@ jobs:
 
 `secrets: inherit` transmet les secrets disponibles sans les redéclarer localement. Entrées du
 moteur : `java-version` (défaut `25`), `artifact-path` (défaut `target/*.jar`),
-`artifact-retention-days` (défaut 5).
+`artifact-retention-days` (défaut 5). Les six appelants passent `java-version: '25'`, à garder
+aligné avec `<java.version>` de leurs `pom.xml`.
+
+Le moteur exécute `mvn -B -U clean verify` avec un `settings.xml` généré par `setup-java`
+(serveur `github`), puis téléverse le ou les JAR en artefact `LE3-Verify-Build-<dépôt>-<run>`. Le
+`-U` force Maven à revérifier les SNAPSHOT de GitHub Packages : sans lui, le cache `~/.m2` restauré
+ferait compiler un consommateur contre un `le3-kit` de la veille.
+
+Le moteur ne déclare **aucun bloc `permissions:`**, volontairement : un workflow réutilisable ne
+peut pas dépasser ce que l'appelant accorde, et exiger `packages: read` ferait échouer tout
+appelant qui ne l'accorde pas. Le Core n'accorde que `contents: read` ; Event, Minigames,
+Exploration, Effects et Cosmetics ajoutent `packages: read`.
+
+Pour s'authentifier auprès de GitHub Packages, le moteur prend le secret de dépôt
+`LE3_PACKAGES_READ_TOKEN` s'il existe, le jeton du workflow sinon. Les paquets Maven de GitHub
+sont liés à leur dépôt : le jeton du workflow d'un dépôt ne lit pas le paquet d'un autre, même
+dans l'organisation (réponse 404). Le jeton du workflow suffit donc au Core, qui ne consomme aucun
+paquet d'un autre dépôt ; les cinq autres plugins portent le secret (voir
+[Gestion des secrets](./secrets-management)).
 
 ### Build de développement à la demande
 
@@ -105,7 +123,7 @@ git push origin v1.0.0
 
 | Fichier | Déclencheur | Effet |
 | :--- | :--- | :--- |
-| `build-verify.yml` | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | `java-engine.yml` avec l'`artifact-path` du module plugin (par exemple `minigames-plugin/target/*.jar`) et `packages: read` pour lire le Core et Event sur GitHub Packages |
+| `build-verify.yml` | push `develop`, PR vers `main`/`develop`/`releases/*`/`hotfix/*`, manuel | `java-engine.yml` avec l'`artifact-path` du module plugin (par exemple `minigames-plugin/target/*.jar`), `packages: read` et `LE3_PACKAGES_READ_TOKEN` pour lire le Core et Event sur GitHub Packages |
 | `publish.yml` | push `main`, manuel | `mvn deploy` vers GitHub Packages, puis avance rapide de `develop` sur `main` (sans force) |
 | `release.yml` | push `main`, tag `v*`, manuel | Sur `main` : pré-release roulante `build-<n>` ; sur un tag : release stable. Un seul jar et son `checksums.txt` SHA-256 |
 
@@ -115,8 +133,8 @@ pré-release.
 ### `LE3-Plugin-Effects`, `LE3-Plugin-Cosmetics`
 
 Un seul module Maven chacun : `build-verify.yml` appelle `java-engine.yml` avec
-`artifact-path: target/*.jar` et `packages: read` pour lire le Core, et `release.yml` se comporte
-comme celui des trois plugins ci-dessus. Pas de `publish.yml` : aucun autre dépôt ne consomme
+`artifact-path: target/*.jar`, `packages: read` et `LE3_PACKAGES_READ_TOKEN` pour lire le Core, et
+`release.yml` se comporte comme celui des trois plugins ci-dessus. Pas de `publish.yml` : aucun autre dépôt ne consomme
 leurs paquets, donc `develop` se réaligne à la main après une release.
 
 ### `LE3-Editions`
@@ -174,7 +192,7 @@ ils posent un `::warning::` quand ils trouvent quelque chose.
 | Branche | Ce que déclenche un push |
 | :--- | :--- |
 | `feat/*`, `fix/*` | rien (la CI part de la PR) |
-| PR vers `develop`/`main` | `build-verify` + `security` |
+| PR vers `develop`/`main` | `build-verify` ; sur le Core, `security` |
 | `develop` | `build-verify` ; sur le Core, `deploy-dev` (artefact) et `security` |
 | `main` | plugins : `publish` (GitHub Packages, puis remise à niveau de `develop`), `release` roulante, `security` sur le Core ; applications web : `deploy` si activé ; documentation : GitHub Pages |
 | tag `v*` | `release` stable (Release GitHub + checksums) ; sur `LE3-Editions`, tag `v<n>-*` |
@@ -238,7 +256,8 @@ pas `true`.
    son propriétaire : `@v4` n'est pas une version, c'est une promesse. Le tag reste en commentaire
    pour la lisibilité.
 2. **Bloc `permissions:` explicite et minimal.** Sans lui, le workflow hérite des permissions par
-   défaut du dépôt.
+   défaut du dépôt. Seule exception : le moteur `java-engine.yml`, borné par ce que l'appelant
+   accorde (§2).
 3. **`concurrency` déclaré dans le workflow appelant**, pas dans le moteur : il doit porter sur la
    branche du dépôt appelant.
 4. **Aucune action tierce**, aucun secret en dur. Les releases passent par le CLI `gh`.

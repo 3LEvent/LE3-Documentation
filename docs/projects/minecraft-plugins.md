@@ -740,7 +740,7 @@ Colonne vertébrale de l'événement, sur les deux serveurs. Projet Maven multi-
 
 Minigames et Exploration reçoivent `le3-kit` et `le3-event-api` en `provided` : une seule copie
 des classes tourne, celle du jar d'Event. Les trois plugins résolvent le Core depuis GitHub
-Packages (`packages: read` en CI, jeton `read:packages` dans `~/.m2/settings.xml` en local).
+Packages (`packages: read` et secret `LE3_PACKAGES_READ_TOKEN` en CI, jeton `read:packages` dans `~/.m2/settings.xml` en local).
 Dépendance obligatoire : `LE3CorePlugin` ; optionnelles : PlaceholderAPI, ItemsAdder,
 DecentHolograms, TAB, Multiverse-Core, Essentials.
 
