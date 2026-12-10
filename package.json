@@ -38,7 +38,10 @@
     "developpement : rien de tout cela n'atteint le site statique livre.",
     "L'override d'uuid est volontairement limite a sockjs. Le declarer a la racine",
     "ramenait aussi mermaid de la version 14 a la version 11, alors que sa copie",
-    "n'est pas concernee : ce serait degrader une dependance saine pour rien."
+    "n'est pas concernee : ce serait degrader une dependance saine pour rien.",
+    "css-what (via css-select de cheerio et de renderkid) et websocket-driver (via sockjs",
+    "de webpack-dev-server) sont forces aux versions corrigees, 8.1.0 et 0.8.3, le",
+    "2026-12-10 : Docusaurus 3.10 tire encore 6.2.2 et 0.7.5. Le build reste identique."
   ],
   "overrides": {
     "serialize-javascript": "^7.0.5",
@@ -46,7 +49,9 @@
       "uuid": "^11.1.1"
     },
     "lodash-es": "^4.18.1",
-    "tinypool": "^2.2.0"
+    "tinypool": "^2.2.0",
+    "css-what": "^8.1.0",
+    "websocket-driver": "^0.8.3"
   },
   "browserslist": {
     "production": [
