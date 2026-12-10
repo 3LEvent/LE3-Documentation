@@ -45,6 +45,12 @@ un seul endroit, et non en retirant un rôle sur Discord.
 Chaque interaction est écrite dans la collection d'audit, la tentative refusée comprise. Un refus
 sans trace empêche de voir qu'on essaie.
 
+Une entrée porte l'un de trois résultats : `SUCCESS`, `REFUSED` (rôle Discord insuffisant, ou
+compte staff du panel absent ou inactif) et `FAILED` (la commande a levé une erreur, ou le panel
+n'a pas pu être interrogé : ce n'est pas un verdict sur la personne). La vérification du compte
+panel est elle-même auditée (`requireAuditedPanelStaff`), y compris au clic sur les boutons de
+confirmation de `/mc restart` et `/deploy run`.
+
 ## 2. Trois bases de données
 
 | Connexion | Accès | Contenu |
@@ -68,7 +74,7 @@ sa base à chaque démarrage, une écriture d'un seul côté serait perdue ou in
 
 | Commande | Rôle |
 | :--- | :--- |
-| `/mc status` | État du serveur de jeu : joueurs, TPS, mémoire |
+| `/mc status` | État du serveur Pelican (état, uptime, CPU, mémoire) et une ligne par instance du plugin : âge de son dernier battement, TPS et joueurs |
 | `/mc restart` | Redémarrage du serveur de jeu |
 | `/site maintenance <site> <active>` | Bascule `3levent.fr` ou `live.3levent.fr` en maintenance |
 | `/site inscriptions <ouvertes>` | Écrit `registrations_open` dans la configuration du panel (voir ci-dessous) |
@@ -79,7 +85,7 @@ sa base à chaque démarrage, une écriture d'un seul côté serait perdue ou in
 | `/link` | Constate la liaison faite depuis le panel et resynchronise ses rôles ; le bot ne lie rien lui-même |
 | `/deploy status` | Dernier déploiement de chaque service |
 | `/deploy run` | Déclenche le déploiement d'un service |
-| `/audit [membre] [resultat]` | Dernières actions du staff passées par le bot, refus compris, filtrables |
+| `/audit [membre] [resultat]` | Dernières actions du staff passées par le bot, refus et échecs compris, filtrables par membre et par résultat (`SUCCESS`, `REFUSED`, `FAILED`) |
 
 :::caution[`/site inscriptions` n'agit sur aucun site public]
 `registrations_open` n'est lu que par le panel, pour autoriser ou non la création automatique
@@ -96,11 +102,17 @@ identifiants Discord codés dans le code. Les commandes sont visibles de tout le
 panel, pas dans l'affichage. Les boutons de confirmation revérifient le rôle et le compte panel au
 clic. Réponses et alertes sont des cartes Components V2.
 
+`/mc status` garde ses deux sources séparées. Pelican décrit le seul serveur désigné par
+`LE3_PTERODACTYL_SERVER_ID` ; les battements viennent de chaque instance du plugin (`main`,
+`minigames`), et rien ne relie ce serveur à l'une d'elles. Le TPS et les joueurs n'apparaissent
+donc que sur la ligne de l'instance qui les a publiés, à côté de l'âge de ce même battement.
+
 ## 4. Alertes
 
 Le bot surveille le bus d'événements et l'état de l'infrastructure, et publie dans des salons
 dédiés. Les battements `server.metrics.heartbeat` sont suivis **par instance** (`main`,
-`minigames`) : un seul horodatage cacherait la chute d'un serveur tant que l'autre bat. Les logs
+`minigames`) : un seul horodatage cacherait la chute d'un serveur tant que l'autre bat. L'alerte
+« aucun serveur de jeu ne répond » se résout à la première télémétrie reçue. Les logs
 `log.entry.created` de niveau `ERROR` et `CRITICAL` seraient relayés, cinq par minute au plus, le
 reste résumé ; aucun service ne publie ce type aujourd'hui.
 

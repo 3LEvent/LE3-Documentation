@@ -123,6 +123,16 @@ Toutes les routes exigent `requireAuth` **et** `authorize(...)` :
 | Tournoi | `GET /signups`, `GET /teams` | `STAFF`, `ADMIN` |
 | Tournoi | `DELETE /signups/:id`, `DELETE /teams/:id` | `ADMIN` |
 
+Quatre chemins défont une inscription au tournoi : désinscription par le staff
+(`DELETE /signups/:id`), suppression d'une équipe (`DELETE /teams/:id`), déliaison Discord depuis
+le profil et suppression d'un compte. Tous passent par `services/team-cleanup-service.ts`. Quand
+le joueur concerné est capitaine, `dissolveTeam` supprime l'équipe et toutes ses inscriptions ;
+sinon seule son inscription disparaît. `releaseTeamMembers` libère ensuite chaque joueur touché :
+`isCaptain` à `false`, `assigned_team` retiré, rôle `CAPTAIN` ramené à `MEMBER` (un `ADMIN` ou un
+`STAFF` garde le sien), rôles Discord d'inscrit et d'équipe retirés. À la déliaison Discord, ce
+nettoyage passe avant l'effacement du `discord_id`, sans quoi les rôles ne pourraient plus être
+retirés.
+
 ### `/api/plugin` - réservé au serveur Minecraft
 
 `GET /sync-teams` et `POST /events`, authentifiées par l'en-tête `x-plugin-secret`.

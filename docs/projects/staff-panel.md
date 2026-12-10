@@ -29,7 +29,9 @@ n'émet aucun événement. Ses canaux d'écriture vers les autres services sont 
 
 ### Tableau de bord
 
-* Métriques serveur en direct : TPS, MSPT, charge CPU, RAM, joueurs connectés.
+* Métriques serveur en direct : TPS, MSPT, charge CPU, RAM, joueurs connectés. Les cartes
+  montrent le serveur choisi dans le sélecteur « Serveur affiché » ; le graphique « Historique TPS
+  par serveur » trace une courbe par instance (`main`, `minigames`, `pterodactyl`).
 * Console de logs temps réel via **SSE** (`GET /api/dashboard/stream`).
 * Hub de ressources configurable (wiki, docs, règlement, Docker, Pterodactyl), filtré par rôle
   via le champ `required_roles`.
@@ -45,6 +47,12 @@ pour le frontend :
 
 Routes : `GET /api/dashboard/metrics` et `/resources` (`VIEW_DASHBOARD`), `/logs` (`VIEW_LOGS`),
 `/stream` (l'une des deux).
+
+`/metrics` lit l'historique **instance par instance** : les `limit` derniers points de chacune
+(60 par défaut, 500 au plus), fusionnés du plus ancien au plus récent, chaque point gardant son
+`instance`. Une lecture des N derniers points toutes instances confondues laissait le serveur le
+plus bavard évincer les autres. `?instance=<id>` restreint la réponse à un serveur ; un
+identifiant malformé répond 422 (`utils/metric-history.ts`).
 
 :::caution[Les intervalles du moniteur Pterodactyl sont bruyants]
 Chaque `spark tps` et chaque `list` envoyés par le moniteur s'affichent dans la console du serveur
@@ -74,10 +82,14 @@ l'éditeur de base de données ci-dessous.
 Lecture seule des tables écrites par `LE3-Plugin-Minigames` et du journal `point_awards` du Core
 (`services/minigame-results-service.ts`) : liste des matchs, détail d'un match par manche et par
 équipe, journal des crédits avec l'instance qui les a écrits (`main` ou `minigames`). Requêtes
-paramétrées à colonnes explicites : rien ne s'y écrit. Une base injoignable est expliquée sur la
+paramétrées à colonnes explicites : rien ne s'y écrit. Chaque match montre le nom affiché du jeu
+à côté de son identifiant, tiré de `public/js/game-names.ts`, copie de la table du Live à tenir
+alignée avec elle. Une base injoignable est expliquée sur la
 page plutôt que présentée comme une liste vide.
 
 Routes : `GET /api/minigames/matches`, `/matches/:matchId`, `/awards`, sous `VIEW_DASHBOARD`.
+Le filtre `?prefix=` de `/awards` est pris littéralement : un `%` ou un `_` saisi ne sert pas de
+joker.
 
 ### Éditeur de base de données
 
@@ -152,7 +164,7 @@ possibilité de correction par l'interface. Ces clés se modifient uniquement da
 `GET/POST /api/calendar`, `PUT /api/calendar/:id`, `DELETE /api/calendar/:id` et
 `POST /api/calendar/republish`. Le panel possède le programme des épreuves affiché sur
 `live.3levent.fr` : il vit dans sa propre base, comme le reste du contenu éditorial. Un créneau
-peut désigner un mini-jeu (`game_slug`).
+peut désigner un mini-jeu (`game_slug`), que la modification d'un créneau conserve.
 
 Le site Live ne lit jamais la base du panel. Chaque mutation republie le calendrier complet dans
 la clé Redis partagée `le3:calendar:live`, **avec relecture après écriture** : un `SET` qui
@@ -182,11 +194,10 @@ l'éditeur d'intégrations et les liens de ressources.
 
 ## 2. Sécurité : trois barrières
 
-1. **Pages** : `PRIVATE_PAGES` (`dashboard`, `achievements`, `database`, `iam`, `profile`, `cms`)
-   est déclaré **avant** `express.static`, pour qu'un HTML privé ne puisse jamais être servi à un
-   visiteur non authentifié. `/` redirige vers `/dashboard.html` ou `/login.html` selon la session.
-   `calendar.html` et `minigames.html` ne figurent pas dans la liste : `express.static` les sert
-   sans session. Leurs données restent protégées par l'API.
+1. **Pages** : `PRIVATE_PAGES` (`dashboard`, `achievements`, `database`, `iam`, `profile`, `cms`,
+   `calendar`, `minigames`) est déclaré **avant** `express.static`, pour qu'un HTML privé ne
+   puisse jamais être servi à un visiteur non authentifié. `/` redirige vers `/dashboard.html` ou
+   `/login.html` selon la session.
 2. **Navigation** : le frontend masque les onglets non autorisés. Confort, pas sécurité.
 3. **API** : chaque route re-vérifie sa permission via `requirePermission`. C'est la seule
    barrière qui compte.
@@ -229,8 +240,9 @@ Sur la page de connexion, le bouton **« Connexion développeur (local) »** ouv
 
 `docker-compose.dev.yml` lance MongoDB 7, Redis 7 (Alpine) et MySQL 8 (port hôte **3307** pour
 éviter le conflit avec un MySQL local), initialisé par `scripts/mysql-init.sql` qui reproduit les
-quatre tables éditables du Core avec des données de démonstration. Les tables des mini-jeux n'y
-sont pas : la page mini-jeux reste vide en local.
+quatre tables éditables du Core avec des données de démonstration, et crée vides trois tables
+des mini-jeux (`minigame_matches`, `minigame_round_results`, `minigame_absences`) et
+`point_awards` : la page mini-jeux s'affiche en local, sans aucun match.
 
 Arrêt : `npm run docker:down` (`-v` pour effacer les volumes).
 
@@ -250,7 +262,7 @@ terminaux.
 | `LE3_AUTHENTIK_ISSUER` | Issuer OIDC, **slash final obligatoire** |
 | `LE3_AUTHENTIK_CLIENT_ID` / `_CLIENT_SECRET` | Client OIDC |
 | `LE3_AUTHENTIK_REDIRECT_URI` | Doit correspondre **au caractère près** à Authentik |
-| `LE3_AUTHENTIK_POST_LOGOUT_REDIRECT_URI`, `LE3_AUTHENTIK_SCOPES` | Optionnels |
+| `LE3_AUTHENTIK_POST_LOGOUT_REDIRECT_URI`, `LE3_AUTHENTIK_SCOPES` | Optionnels ; des scopes vides ou absents valent `openid profile email` |
 | `LE3_BOOTSTRAP_SUPER_ADMIN` | Amorçage du premier admin - **à vider ensuite** |
 | `LE3_DEV_AUTH_BYPASS` | Bypass local, jamais en production |
 | `LE3_DISCORD_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI` | Liaison Discord (jamais connexion) |

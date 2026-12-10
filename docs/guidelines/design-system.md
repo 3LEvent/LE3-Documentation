@@ -160,7 +160,12 @@ dur : emplacements (`menu.slots`), matériaux (`menu.materials`) et mises en pag
 Conventions du Core :
 
 * Zones d'objets déclarées en plages (`"10-16,19-25,28-34,37-43"`).
-* Navigation par flèches (`ARROW`), boutons de filtre invisibles (`STRUCTURE_VOID`).
+* Navigation par flèches (`ARROW`), boutons de filtre invisibles (`STRUCTURE_VOID`). Le Core
+  rend lui-même invisible un bouton configuré en `STRUCTURE_VOID` (`menus/InvisibleButtons`,
+  modèle `minecraft:air`) : il reste cliquable et garde son nom et son lore au survol, ce qui sert
+  aux menus habillés d'une image ItemsAdder où le bouton est dessiné. Sont concernés les boutons
+  de filtre, de navigation et de progression d'`AchievementMenu` et les boutons précédent et
+  suivant de `NPCMenu`.
 * Succès terminé : `GREEN_TERRACOTTA` ; en cours : `RED_TERRACOTTA`.
 * Palette in-game : `&#7d97db` (bleu doux) pour les valeurs, `&#db7d7d` (rouge doux) pour les
   titres, `&#A2D149` (vert) pour les confirmations, `&c` pour les erreurs.

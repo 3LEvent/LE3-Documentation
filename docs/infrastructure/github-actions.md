@@ -7,8 +7,8 @@ sidebar_position: 2
 L'automatisation est centralisée dans le dépôt **`LE3-Shared-Workflows`** : chaque projet appelle
 un moteur de build partagé plutôt que de redéfinir sa logique.
 
-Les neuf dépôts de code appellent un moteur partagé : les trois applications web et les deux bots
-Discord `node-engine.yml` (lint, tests, build, rapport de vulnérabilités), les quatre plugins
+Les onze dépôts de code appellent un moteur partagé : les trois applications web et les deux bots
+Discord `node-engine.yml` (lint, tests, build, rapport de vulnérabilités), les six plugins
 `java-engine.yml`. Les applications web disposent en plus d'un workflow de déploiement, inerte tant
 que la variable `DEPLOY_ENABLED` n'est pas positionnée.
 
@@ -18,6 +18,7 @@ que la variable `DEPLOY_ENABLED` n'est pas positionnée.
 | `LE3-Discord-Bot`, `LE3-Discord-Admin` | `build-verify.yml` |
 | `LE3-Plugin-Core` | `build-verify.yml`, `deploy-dev.yml`, `publish.yml`, `release.yml`, `security.yml` |
 | `LE3-Plugin-Event`, `LE3-Plugin-Minigames`, `LE3-Plugin-Exploration` | `build-verify.yml`, `publish.yml`, `release.yml` |
+| `LE3-Plugin-Effects`, `LE3-Plugin-Cosmetics` | `build-verify.yml`, `release.yml` |
 | `LE3-Editions` | `release.yml` (archive de chaque édition, sans build) |
 | `LE3-Documentation` | `deploy.yml` |
 | `LE3-Shared-Workflows` | `java-engine.yml`, `node-engine.yml` (moteurs, jamais déclenchés seuls) |
@@ -36,7 +37,7 @@ gh api repos/3LEvent/LE3-Shared-Workflows/actions/permissions/access
 ```
 
 :::danger[C'est le dépôt partagé qui autorise, pas les appelants qui demandent]
-Rien n'est configuré côté appelant. Repasser ce réglage à `none` **casserait la CI des neuf
+Rien n'est configuré côté appelant. Repasser ce réglage à `none` **casserait la CI des onze
 dépôts consommateurs d'un coup**, avec une erreur qui ressemble à un fichier manquant plutôt qu'à
 un refus de permission.
 :::
@@ -44,7 +45,7 @@ un refus de permission.
 :::caution[Les appelants pointent sur `@main`, une branche mobile]
 Un commit sur `LE3-Shared-Workflows` s'applique immédiatement partout, sans revue côté
 consommateur. Toute modification d'un moteur doit être traitée comme un changement en production
-sur neuf dépôts.
+sur onze dépôts.
 :::
 
 ---
@@ -111,6 +112,13 @@ git push origin v1.0.0
 `/releases/latest/download/<fichier>` pointe toujours la dernière release stable, jamais une
 pré-release.
 
+### `LE3-Plugin-Effects`, `LE3-Plugin-Cosmetics`
+
+Un seul module Maven chacun : `build-verify.yml` appelle `java-engine.yml` avec
+`artifact-path: target/*.jar` et `packages: read` pour lire le Core, et `release.yml` se comporte
+comme celui des trois plugins ci-dessus. Pas de `publish.yml` : aucun autre dépôt ne consomme
+leurs paquets, donc `develop` se réaligne à la main après une release.
+
 ### `LE3-Editions`
 
 `release.yml`, sur un tag `v<n>-*` ou à la main : zippe chaque dossier d'édition (`v6.zip`), calcule
@@ -131,7 +139,7 @@ perdue**. Ne laissez jamais de travail non fusionné vivre sur `develop` : crée
 `feat/`.
 :::
 
-Les trois autres plugins avancent `develop` par un simple push de `main` (avance rapide) : si
+Event, Minigames et Exploration avancent `develop` par un simple push de `main` (avance rapide) : si
 `develop` a divergé, l'étape échoue au lieu d'écraser. Les applications web et les bots n'ont pas
 de synchronisation automatique : après une release par commit de merge,
 `git push origin origin/main:develop`. Le push utilise le jeton du workflow, aucun PAT.

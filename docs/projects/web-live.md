@@ -42,9 +42,20 @@ Le Live reste ainsi disponible même si le Core est arrêté ou si le serveur Mi
 | `plugin.team.points.updated` | `{ slotKey, points }` | mise à jour des points |
 | `plugin.achievement.granted` | `{ uuid, achievementKey?, slotKey? }` | `$inc` sur `liveplayerachievementstates` |
 | `plugin.settings.updated` | `{ key, value }` | upsert de `livesettingstates` (ex. `hide_scores`) |
-| `event.phase.changed` | `{ from, to, edition, actor, revision }` | upsert de `liveeventstates` (`key: 'current'`), ignoré si `revision` est plus ancien |
+| `event.phase.changed` | `{ from, to, edition, actor, revision }` | upsert de `liveeventstates` (`key: 'current'`), ignoré si `revision` est plus ancien, sauf si la phase enregistrée date de plus de 60 secondes (`STALE_PHASE_MS`) |
 | `minigame.match.completed` | `{ matchId, gameId, edition, ranking, awards }` | upsert de `livematchresults` par `match_id` |
 | `event.boss.defeated` | `{ bossId, teams, damage, day }` | insertion dans `livebossdefeats` |
+
+Une révision qui redescend signifie que la ligne d'état du plugin a été recréée (table vidée,
+nouvelle base) : sans échappatoire, l'ancienne phase resterait affichée pour toujours. Pub/Sub ne
+réordonne qu'à quelques millisecondes près, donc une phase vieille de plus d'une minute ne bloque
+plus une révision inférieure.
+
+Le plugin publie l'identifiant d'un jeu (`gameId`), jamais son nom. `backend/utils/game-names.ts`
+(`GAME_NAMES`, `gameName()`) en garde la copie, une entrée par jeu du roster plus `manual` : elle
+se tient alignée sur les noms du plugin (`game.name.<id>`) quand un jeu est ajouté ou renommé,
+comme sa copie `public/js/game-names.ts` du panel. Un
+identifiant inconnu s'affiche tel quel.
 
 Tout autre type est **ignoré volontairement** (`default: break`), ce qui permet d'ajouter des
 producteurs sans toucher à ce fichier.
@@ -74,7 +85,8 @@ requête groupée) avec le read-model événementiel. **Mise en cache Redis 5 se
 
 Renvoie l'épreuve en cours du calendrier (nom, description, modalités, image), le nom de la
 suivante et un compte à rebours en secondes, plus la phase projetée (`phase`, `phase_since`), le
-dernier match (`last_match`) et le dernier boss vaincu (`last_boss`). Le statut vaut
+dernier match (`last_match`, avec le nom affiché du jeu dans `game_name`) et le dernier boss
+vaincu (`last_boss`). Le statut vaut
 `IN_PROGRESS` quand la phase est `MINIGAME` ou `VOTE` ; sans phase connue, quand une épreuve du
 calendrier est en cours.
 
@@ -133,7 +145,8 @@ de fond qui :
    « en direct » et l'URL de l'avatar.
 
 Le cache est en mémoire : il est reconstruit à chaque redémarrage et n'est pas partagé entre
-instances.
+instances. Un échec d'authentification remet le jeton à vide : le cycle s'arrête au lieu
+d'interroger Helix avec un jeton périmé, et le suivant se réauthentifie.
 
 ---
 
