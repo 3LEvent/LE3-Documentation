@@ -161,7 +161,7 @@ Style à chaque build. Ne combattez pas le formateur : commitez le résultat.
 
 ### Serveur de test local
 
-1. Un serveur **Paper 26.3.x** local, démarré sur une JVM 25 ou plus, avec **LuckPerms**
+1. Un serveur **Paper 26.4.x** local, démarré sur une JVM 25 ou plus, avec **LuckPerms**
    (dépendance obligatoire du Core).
 2. Copier `target/LE3CorePlugin-1.0.0-SNAPSHOT.jar` dans `plugins/`.
 3. Démarrer une fois pour générer `plugins/LE3CorePlugin/config.yml`, `achievements.yml`,

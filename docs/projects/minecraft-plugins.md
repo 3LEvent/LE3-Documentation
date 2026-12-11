@@ -28,7 +28,7 @@ avec le site web. Il ne décide jamais d'une phase et ne déplace aucun joueur.
 | **Nom du JAR** | `LE3CorePlugin-<version>.jar` |
 | **Nom du plugin** | `LE3CorePlugin` |
 | **Classe principale** | `fr.le3event.core.LE3CorePlugin` |
-| **Java / API** | Java 25 · Paper `26.3.build.263-stable` (`api-version: 26.3`) |
+| **Java / API** | Java 25 · Paper `26.4.build.61-alpha` (`api-version: 26.4`) ; alpha tant que Paper n'a pas de build stable 26.4 |
 | **Auteurs** | 3LEvent |
 
 ---
@@ -37,7 +37,7 @@ avec le site web. Il ne décide jamais d'une phase et ne déplace aucun joueur.
 
 | Dépendance | Portée | Rôle |
 | :--- | :--- | :--- |
-| `paper-api` `26.3.build.263-stable` | `provided` | API serveur |
+| `paper-api` `26.4.build.61-alpha` | `provided` | API serveur |
 | `HikariCP` 7.1.0 | `compile` (shadée) | Pool de connexions SQL |
 | `mysql-connector-j` 26.10.0 | `compile` (shadée) | Pilote MySQL |
 | `jedis` 8.1.0 | `compile` (shadée) | Client Redis : cache partagé et bus d'événements, en RESP2 comme les applications web |
@@ -74,7 +74,7 @@ fr.le3event.core
 ├── lib/                        # ToastNotification, AdvancementFrame
 ├── listeners/
 │   ├── MenuListener, PlayerListener, PlayerChatListener
-│   └── advancements/           # 50 listeners, un par type de succès
+│   └── advancements/           # 51 listeners, un par type de succès
 ├── managers/                   # DatabaseManager, TeamManager, AchievementManager, LuckPermsManager,
 │                               # PointAwardRepository, RosterSnapshotRepository, TeamOverrideRepository
 ├── menus/                      # AchievementMenu, NPCMenu
@@ -249,11 +249,11 @@ est invalide ou de l'air), `type: MANUAL`, `threshold: 1`, `points: 0`, `world: 
 Une section `general_rewards` de `config.yml` est appliquée **en plus** des récompenses propres au
 succès, à chaque complétion.
 
-### Les 51 types de déclencheurs
+### Les 52 types de déclencheurs
 
-Cinquante-et-un types, dont `MANUAL` qui n'a pas de listener. Un listener dédié par type, dans
-`listeners/advancements/` : quarante-neuf sont enregistrés inconditionnellement par
-`EventListenerRegistrar` ; le cinquantième (`NpcInteractionListener`) n'est enregistré que si
+Cinquante-deux types, dont `MANUAL` qui n'a pas de listener. Un listener dédié par type, dans
+`listeners/advancements/` : cinquante sont enregistrés inconditionnellement par
+`EventListenerRegistrar` ; le cinquante-et-unième (`NpcInteractionListener`) n'est enregistré que si
 Citizens est présent. Aucun n'est enregistré quand `achievements.enabled` vaut `false`.
 
 **Blocs et objets** : `BLOCK_BREAK`, `BLOCK_PLACE`, `BLOCK_MODIFY`, `CRAFT`, `SMELT`, `REPAIR`,
@@ -261,7 +261,7 @@ Citizens est présent. Aucun n'est enregistré quand `achievements.enabled` vaut
 `BOOK_SIGN`, `PLAY_MUSIC_DISC`, `FIREWORK_LAUNCH`.
 
 **Combat et entités** : `ENTITY_KILL`, `PLAYER_KILL`, `ARROW_SHOOT`, `SNOWBALL_THROW`,
-`EGG_THROW`, `WINDCHARGE_THROW`, `RAID_WIN`, `TAME`, `BREED`, `EXTRACT_FROM_ANIMAL`,
+`EGG_THROW`, `WINDCHARGE_THROW`, `ICE_BALL_THROW` (26.4), `RAID_WIN`, `TAME`, `BREED`, `EXTRACT_FROM_ANIMAL`,
 `VILLAGER_TRADE`.
 
 **Consommation et effets** : `FOOD_CONSUME`, `BREW_POTION`, `USE_POTION`, `GAIN_EFFECT`,
