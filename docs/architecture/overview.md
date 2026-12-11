@@ -136,7 +136,7 @@ site) et `le3:calendar:live` (calendrier des épreuves, lu par le Live et le bot
 
 ### Plugins Minecraft
 
-Quatre plugins Paper `26.3` en Java 25. Les équipes y sont en **lecture seule** : la composition
+Six plugins Paper `26.4` en Java 25 (les serveurs de jeu restent en 26.3 jusqu'à leur bascule). Les équipes y sont en **lecture seule** : la composition
 vient du site, jamais l'inverse.
 
 | Plugin | Rôle | Page |

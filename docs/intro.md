@@ -56,7 +56,7 @@ dossiers.
 | **Frontend** | HTML statique + TypeScript compilé (`tsc`), **aucun framework** | - |
 | **Styles** | Tailwind CSS (CLI, directive `@theme`) | `4.x` |
 | **Tests** | Vitest `5.x`, JUnit 5 | un test de contrat du bus dans chaque dépôt TypeScript et dans le plugin Core, plus des tests unitaires ; règles d'architecture ArchUnit dans les trois plugins de l'événement |
-| **Plugins Minecraft** | Java + Paper API | Java 25, Paper `26.3.build.263-stable` |
+| **Plugins Minecraft** | Java + Paper API | Java 25, Paper `26.4.build.61-alpha` |
 | **Client Redis du plugin Core** | Jedis (shadé et relocalisé), protocole RESP2 imposé | `8.1.0` |
 | **Build des plugins** | Maven (shade + fmt-maven-plugin), multi-modules pour Event et Minigames | - |
 | **Exécution** | Docker pour les services Node, Pelican (Pterodactyl) pour les serveurs Minecraft | - |
